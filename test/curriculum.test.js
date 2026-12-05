@@ -405,6 +405,15 @@ test('初高中物理、化学题库包含多个计算主题与正确的数值�
   assert.equal(chemistry.find(item => item.id === 'chemistry:水溶液中的离子反应与平衡:0').answer,'5 mL');
 });
 
+test('高一语文有至少百题，涵盖古文与整本书阅读',async () => {
+  const {items,units} = await loadCurriculum(10,'chinese');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('红楼梦整本书阅读'));
+  assert.equal(items.find(item => item.topic === '乡土中国' && item.prompt ===
+    '选最能概括例子所体现的概念：社会关系像水面波纹，以个人为中心逐层推开')?.answer,'差序格局');
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
