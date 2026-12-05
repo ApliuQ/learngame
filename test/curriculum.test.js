@@ -139,6 +139,19 @@ test('四年级音乐有至少百题，覆盖民间音乐与读谱',async () => 
     '把起止音和中间音都算在内，选两个音的度数：同组的 C 和 F')?.answer,'四度');
 });
 
+test('四年级美术和体育与健康各有至少百题，覆盖教材主题',async () => {
+  const samples = [
+    ['art','古代青铜艺术','选适合记录这个观察结果的词语：器物里面铸有可辨认的古代文字','铭文'],
+    ['pe','奥林匹克圣火传友谊','选与线索相符的地点或名称：北京2022年冬奥会火炬的名称','飞扬'],
+  ];
+  for (const [subject,topic,prompt,answer] of samples) {
+    const {items,units} = await loadCurriculum(4,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
