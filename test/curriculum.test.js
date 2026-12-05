@@ -579,6 +579,20 @@ test('高二俄语和日语各有至少百题，练习钟点和调查表达',asy
   }
 });
 
+test('高三历史和地理各有至少百题，涵盖文化传播与资源环境安全',async () => {
+  const samples = [
+    ['history','欧洲文化的形成','选与文化贡献相符的人物：把几何学命题按定义、公理和证明组织起来','欧几里得'],
+    ['geography','自然环境的服务功能','选该情境直接体现的生态系统服务类型：湿地暂时储存涨水，减弱下游洪峰','调节服务'],
+  ];
+  for (const [subject,topic,prompt,answer] of samples) {
+    const {items,units} = await loadCurriculum(12,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
