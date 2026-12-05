@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {builtins} from '../src/data.js';
+import {SideGame} from '../src/games.js';
+
+const words = builtins[0].words;
+const game = mode => {
+  const engine = new SideGame(words,{timePerQuestion:0,feedbackMs:0},null,mode,() => .5);
+  engine.start(100);
+  return engine;
+};
+const play = (engine,side,now,correct = true) => {
+  const {answer} = engine.players[side].question;
+  engine.answer(side,correct ? answer : (answer + 1) % 4,now);
+  engine.tick(now);
+};
+
+test('跳一跳用连击增加步长，答错掉命并记录错题',() => {
+  const jumping = game('jump');
+  play(jumping,0,200);
+  play(jumping,0,300);
+  assert.equal(jumping.state[0].progress,3);
+  play(jumping,0,400,false);
+  play(jumping,0,500,false);
+  play(jumping,0,600,false);
+  assert.equal(jumping.state[0].lives,0);
+  assert.equal(jumping.summary().winner,1);
+  assert.equal(jumping.summary().players[0].missed.length,3);
+});
+
+test('挖宝藏每次答对只挖一格，找到三颗宝石才获胜',() => {
+  const digging = game('dig');
+  play(digging,0,200,false);
+  assert.equal(digging.state[0].opened.length,0);
+  for (let step = 1; step <= 12 && digging.status === 'fighting'; step++) {
+    play(digging,0,200 + step);
+    assert.equal(digging.state[0].opened.length,step);
+    assert.equal(new Set(digging.state[0].opened).size,step);
+  }
+  assert.equal(digging.state[0].progress,3);
+  assert.equal(digging.summary().winner,0);
+});
+
+test('拔河两侧拉力可抵消，赛车先到终点获胜',() => {
+  const tug = game('tug'), race = game('race');
+  play(tug,1,200);
+  play(tug,0,300);
+  assert.equal(tug.pull,0);
+  for (let i = 0; i < 5; i++) play(tug,1,400+i);
+  assert.equal(tug.summary().winner,1);
+  play(race,0,200);
+  play(race,0,300);
+  assert.equal(race.state[0].progress,22);
+  assert.equal(race.state[1].progress,0);
+  while (race.status === 'fighting') play(race,0,race.now+1);
+  assert.equal(race.state[0].progress,100);
+  assert.equal(race.summary().winner,0);
+});
+
+test('打地鼠局时独立于每题时间，暂停不计时，时间到不收答案',() => {
+  const mole = game('mole');
+  play(mole,0,200,true);
+  play(mole,1,300,false);
+  mole.pause(1000);
+  assert.equal(mole.remaining(10000),44100);
+  mole.resume(11000);
+  assert.equal(mole.remaining(55099),1);
+  assert.equal(mole.answer(1,mole.players[1].question.answer,55100).type,'timeup');
+  assert.equal(mole.summary().winner,0);
+  assert.equal(mole.summary().elapsed,45000);
+  assert.equal(mole.summary().players[1].correct,0);
+  const tied = game('mole');
+  tied.tick(45100);
+  assert.equal(tied.summary().winner,null);
+});

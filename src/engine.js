@@ -86,7 +86,8 @@ export class Battle {
   winner = null;
   elapsed = 0;
   constructor(words, config = {}, bot = null, rng = Math.random) {
-    const valid = !config.arena || config.arena === 'word' ? canPlay(words) : Array.isArray(words) &&
+    const valid = config.curriculum ? Array.isArray(words) && new Set(words.map(key)).size >= 4 :
+      !config.arena || config.arena === 'word' ? canPlay(words) : Array.isArray(words) &&
       new Set(words.map(key)).size >= 4 && (config.arena === 'grade2'
         ? mixedGroups.every(group => words.some(item => questionGroup(item) === group))
         : words.every(item => questionGroup(item) === (config.arena === 'math' ? 'arithmetic' : config.arena)));
@@ -137,7 +138,6 @@ export class Battle {
   }
   resolve(side, choice, now) {
     const player = this.players[side];
-    const other = this.players[1 - side];
     const {word,answer} = player.question;
     const correct = choice === answer;
     player.phase = 'feedback';
@@ -150,20 +150,33 @@ export class Battle {
       player.combo++;
       player.best = Math.max(player.best, player.combo);
       if (player.missed.has(key(word))) player.recovered.add(key(word));
-      if (player.charge < this.config.superCharge) {
-        player.charge++;
-        if (side === 1 && this.bot && player.charge === this.config.superCharge) this.botSuperAt = now + this.bot.superDelayMs;
-      }
-      const ladder = this.config.damageLadder;
-      return {type:'correct',...this.hit(side, ladder[Math.min(player.combo, ladder.length) - 1], false)};
+      return this.onCorrect(side);
     }
     player[choice === null ? 'timeouts' : 'wrong']++;
     player.combo = 0;
     player.missed.set(key(word), word);
     player.recovered.delete(key(word));
+    return this.onMiss(side,choice === null);
+  }
+  onCorrect(side) {
+    const player = this.players[side];
+    if (player.charge < this.config.superCharge) {
+      player.charge++;
+      if (side === 1 && this.bot && player.charge === this.config.superCharge) this.botSuperAt = this.now + this.bot.superDelayMs;
+    }
+    const ladder = this.config.damageLadder;
+    return {type:'correct',...this.hit(side, ladder[Math.min(player.combo, ladder.length) - 1], false)};
+  }
+  onMiss(side,timeout) {
+    const other = this.players[1 - side];
     const heal = Math.min(this.config.wrongHeal, this.config.maxHp - other.hp);
     other.hp += heal;
-    return {type:choice === null ? 'timeout' : 'wrong',side,heal};
+    return {type:timeout ? 'timeout' : 'wrong',side,heal};
+  }
+  finish(winner) {
+    this.winner = winner;
+    this.status = 'ko';
+    this.elapsed = this.now - this.started - this.pausedTotal;
   }
   hit(side, amount, superMove) {
     const player = this.players[side], other = this.players[1 - side];
@@ -173,11 +186,7 @@ export class Battle {
     const damage = other.hp - next;
     other.hp = next;
     player.damage += damage;
-    if (other.hp === 0) {
-      this.winner = side;
-      this.status = 'ko';
-      this.elapsed = this.now - this.started - this.pausedTotal;
-    }
+    if (other.hp === 0) this.finish(side);
     return {side,damage,shield};
   }
   super(side, now) {

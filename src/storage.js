@@ -117,7 +117,8 @@ export const getRecords = arena => read(arenaKey('records',arena),{});
 export function recordSolo(battle, summary, stars) {
   const {arena} = battle;
   const book = new Map(getWrongBook(arena).map(w => [questionKey(w),w]));
-  for (const word of summary.players[0].missed) {
+  const players = battle.kind === 'human' ? summary.players : summary.players.slice(0,1);
+  for (const word of players.flatMap(player => player.missed)) {
     const id = questionKey(word);
     book.set(id,{...word,wrong:(book.get(id)?.wrong || 0) + 1});
   }
@@ -127,7 +128,7 @@ export function recordSolo(battle, summary, stars) {
     const record = all[id] || {wins:0,losses:0};
     record[summary.winner === 0 ? 'wins' : 'losses']++;
     write(arenaKey('records',arena),{...all,[id]:record});
-  } else if (stars > 0) {
+  } else if (battle.kind === 'campaign' && stars > 0) {
     const progress = getProgress(arena), level = battle.level;
     progress.unlocked = Math.max(progress.unlocked,Math.min(level + 1,levelCount));
     progress.stars[level] = Math.max(progress.stars[level] || 0,stars);

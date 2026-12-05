@@ -42,6 +42,32 @@ small,.muted { color:var(--muted); }
 .arena-picker { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.65rem; max-width:60rem; margin:0 auto; }
 .arena-picker button { display:grid; gap:.25rem; justify-items:center; align-content:center; min-height:6.8rem; }
 .arena-picker strong { font-size:clamp(.9rem,2vw,1.3rem); }
+.game-picker { margin-block:.6rem 1rem; }
+.game-board { background:#24213d; border:1px solid #ffffff30; border-radius:1rem; margin-bottom:.65rem; padding:.6rem; }
+.game-heading, .game-lane { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+.game-heading span { color:#e3d5ff; }
+.game-clock { margin-inline-start:auto; color:#fde68a; }
+.game-lanes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+.game-lane { padding:.45rem; min-width:0; }
+.game-progress { color:#fde68a; }
+.game-field { position:relative; width:100%; min-width:0; min-height:2.35rem; border-radius:.45rem; }
+.game-marker { position:absolute; left:var(--position,0%); top:0; font-size:1.35rem; transform:translateX(calc(-1 * var(--position,0%))); transition:left .35s,transform .35s; }
+.game-jump .game-field { display:flex; align-items:end; justify-content:space-between; color:#77d6ae; font-size:clamp(.5rem,1.1vw,1rem); }
+.game-dig .game-field { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.25rem; }
+.game-dig .game-field span { text-align:center; background:#725339; border-radius:.22rem; }
+.game-dig .game-field .dug { background:#483048; animation:uncover .28s ease-out; }
+.game-race .game-field { background:repeating-linear-gradient(90deg,#362e4c 0 12%,#817783 12% 14%); border-block:2px solid #f9d987; }
+.game-race .game-field::after { position:absolute; right:0; bottom:0; content:'🏁'; }
+.game-marker { z-index:1; }
+.game-rope { position:relative; margin:.9rem auto .2rem; width:85%; height:.8rem; border-radius:2rem; background:repeating-linear-gradient(135deg,#d6a369 0 8px,#916a46 8px 16px); }
+.game-rope span { position:absolute; left:calc(50% + var(--pull,0%)); top:-.85rem; transition:left .3s; }
+.game-rope::after { content:''; position:absolute; left:50%; height:.8rem; border-left:2px dashed #fff; }
+.mole-options button:not(:disabled) { animation:uncover .32s ease-out; }
+@keyframes uncover { from { opacity:0; transform:translateY(.45rem) scale(.9); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion:reduce) {
+  .game-marker, .game-rope span { transition:none; }
+  .game-dig .game-field .dug, .mole-options button:not(:disabled) { animation:none; }
+}
 .arena-icon { font-size:1.6rem; }
 .home-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.75rem; margin:1.5rem auto; max-width:44rem; }
 .home-actions button { padding:.85rem 1.15rem; font-size:clamp(.95rem,1.5vw,1.3rem); }
