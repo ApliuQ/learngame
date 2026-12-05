@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TwentyFourRound,solve24,twentyFourLevels} from '../src/learning/twenty-four.js';
 import {getLearningBest,recordLearningBest} from '../src/storage.js';
+import {pizzaLevels,requiredSlices} from '../src/learning/fraction-pizza.js';
 
 test('24 点难度与题库匹配，包括必须经过分数的题',() => {
   for (const [level,{puzzles}] of Object.entries(twentyFourLevels)) {
@@ -37,4 +38,15 @@ test('学习游戏只保存各难度更快的成绩',() => {
   assert.equal(recordLearningBest('24','easy',12),true);
   assert.equal(getLearningBest('24','easy'),12);
   assert.equal(getLearningBest('24','medium'),null);
+  assert.equal(getLearningBest('pizza','easy'),null);
+});
+
+test('分数披萨三档订单按等分、等值转换和同分母加减计算',() => {
+  assert.deepEqual(pizzaLevels.easy.orders.map(requiredSlices),[1,2,3,3,5]);
+  assert.deepEqual(pizzaLevels.medium.orders.map(requiredSlices),[3,6,6,4,10]);
+  assert.deepEqual(pizzaLevels.hard.orders.map(requiredSlices),[7,5,7,7,9]);
+  for (const {orders} of Object.values(pizzaLevels)) for (const order of orders) {
+    const count = requiredSlices(order);
+    assert.ok(Number.isInteger(count) && count > 0 && count < order[2]);
+  }
 });

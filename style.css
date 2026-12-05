@@ -55,6 +55,14 @@ small,.muted { color:var(--muted); }
 .make-card strong { color:var(--gold); font-size:clamp(1.2rem,5vw,2.25rem); }
 .make-card small,.make-expression { font-size:.72rem; }
 .make-panel [data-op] { min-width:3rem; font-size:1.2rem; }
+.pizza-panel { max-width:42rem; margin:auto; text-align:center; }
+.pizza-panel > p { margin:.65rem 0; }
+.pizza-panel .field { max-width:19rem; margin:.65rem auto; text-align:start; }
+.pizza-panel h2 { margin:.7rem 0 .25rem; }
+.pizza-art { display:block; width:min(100%,13rem); margin:.55rem auto; }
+.pizza-art g { cursor:pointer; }
+.pizza-pieces { display:flex; flex-wrap:wrap; justify-content:center; gap:.35rem; margin:.55rem 0 .85rem; }
+.pizza-pieces button { min-width:2.75rem; }
 .badges { padding-inline-start:1.3rem; }
 .guide-steps { padding-inline-start:1.4rem; }
 .guide-steps li + li { margin-top:.65rem; }

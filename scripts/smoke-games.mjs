@@ -9,7 +9,8 @@ const output = resolve(process.argv[2] ?? 'screenshots');
 const only = process.env.SMOKE_GAME;
 const classroomOnly = only === 'classroom';
 const learningOnly = only === '24';
-const modes = classroomOnly || learningOnly ? [] : only ? only.split(',') : Object.keys(games);
+const pizzaOnly = only === 'pizza';
+const modes = classroomOnly || learningOnly || pizzaOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -131,8 +132,8 @@ async function checkClassroom(name,cdp) {
 async function checkTwentyFour(name,cdp) {
   const {send,evaluate,wait} = cdp;
   await send('Page.navigate',{url:origin + '/?learning-regression#home?grade=2'});
-  await wait(() => document.querySelector('.learning-entry'));
-  await evaluate(() => document.querySelector('.learning-entry').click());
+  await wait(() => document.querySelector('[data-learning="24"]'));
+  await evaluate(() => document.querySelector('[data-learning="24"]').click());
   await wait(() => document.querySelector('[data-card="3"]'));
   const key = async (key,code) => {
     await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
@@ -172,6 +173,40 @@ async function checkTwentyFour(name,cdp) {
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => document.querySelector('.make-panel .game-best')?.textContent),/最佳：\d+ 秒/);
   console.log(name + ' · 24：触控、键盘、撤销、结算、重载存档正常');
+}
+
+async function checkPizza(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?pizza-regression#home'});
+  await wait(() => document.querySelector('[data-learning="pizza"]'));
+  await evaluate(() => document.querySelector('[data-learning="pizza"]').click());
+  await wait(() => document.querySelector('.pizza-art'));
+  const space = async selector => {
+    await evaluate(selector => document.querySelector(selector).focus(),selector);
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space'});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space'});
+  };
+  const point = await evaluate(() => {
+    const picture = document.querySelector('.pizza-art'), bounds = picture.getBoundingClientRect();
+    return {x:bounds.x + bounds.width * .72,y:bounds.y + bounds.height * .5};
+  });
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.match(await wait(() => document.querySelector('.pizza-progress').textContent),/1 \/ 2/);
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'pizza-' + name + '.png'),Buffer.from(data,'base64'));
+  await space('[data-submit]');
+  await space('[data-continue]');
+  for (const count of [2,3,3,5]) {
+    for (let index = 0; index < count; index++) await space('[data-piece="' + index + '"]');
+    await space('[data-submit]');
+    await space('[data-continue]');
+  }
+  assert.match(await wait(() => document.querySelector('[data-replay]') && document.querySelector('.pizza-panel').textContent),/完成全部 5 份订单！.*新纪录/);
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => document.querySelector('.pizza-panel .game-best')?.textContent),/最佳：\d+ 秒/);
+  console.log(name + ' · pizza：扇形触控、键盘、五道订单结算、重载存档正常');
 }
 
 async function check(name,[width,height,mobile],browser) {
@@ -283,6 +318,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = '24';
       await checkTwentyFour(name,cdp);
     }
+    if (!only || pizzaOnly) {
+      mode = 'pizza';
+      await checkPizza(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -304,6 +343,7 @@ try {
   if (modes.length) console.log('Chrome：' + selected.length + ' 种尺寸 × ' + modes.length + ' 种玩法，均使用两种输入方式');
   if (!only || classroomOnly) console.log('Chrome：课堂模式覆盖 ' + selected.length + ' 种尺寸');
   if (!only || learningOnly) console.log('Chrome：24 点覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || pizzaOnly) console.log('Chrome：分数披萨覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }

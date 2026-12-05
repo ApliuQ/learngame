@@ -13,6 +13,10 @@ let settings = getSettings(), dispose = () => {}, route = '', draftDirty = false
 let grade = null, subject = null, unit = '', stage = 0, pack = null, revision = 0;
 let setupStep = 0, campaignPage = -1, botHero = null, activeMatch = null, completed = null;
 const screens = {home,setup,lists,levels,battle,result,classroom,learning};
+const learningGames = {
+  '24':{name:'24 点',rule:'用四张数字牌算出 24',style:'make-panel',load:() => import('./learning/twenty-four.js')},
+  pizza:{name:'分数披萨',rule:'按分数给披萨加配料',style:'pizza-panel',load:() => import('./learning/fraction-pizza.js')},
+};
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];
 const filtered = filter => allLists().filter(list => filter === '全部' || (filter === '我的' ? !list.builtin : list.grade === filter));
@@ -268,8 +272,9 @@ function home(screen) {
       !grade && (arena !== 'word' || new URLSearchParams(location.hash.split('?')[1]).has('custom')) ?
         [el('h2',null,arenaName()),gamesMenu()] : null,
       el('section',{class:'learning-menu'},el('h2',null,'学习游戏'),
-        button([el('strong',null,'24 点'),el('span',null,'用四张数字牌算出 24')],() => go('learning'),
-          {class:'learning-entry'}))));
+        el('div',{class:'actions center'},Object.entries(learningGames).map(([id,{name,rule}]) =>
+          button([el('strong',null,name),el('span',null,rule)],() => go('learning','play=' + id),
+            {class:'learning-entry','data-learning':id}))))));
   if (!grade) return;
   const render = () => {
     const bank = pack[subject];
@@ -307,16 +312,20 @@ function home(screen) {
   }
 }
 function learning(screen) {
-  screen.append(header('学习游戏 · 24 点'));
-  const panel = el('section',{class:'panel make-panel'},'正在加载 24 点…');
+  const query = new URLSearchParams(location.hash.split('?')[1]);
+  const requested = query.get('play');
+  const id = Object.hasOwn(learningGames,requested) ? requested : '24';
+  const {name,style,load} = learningGames[id];
+  screen.append(header('学习游戏 · ' + name));
+  const panel = el('section',{class:'panel ' + style},'正在加载' + name + '…');
   screen.append(panel);
   const token = revision;
-  import('./learning/twenty-four.js').then(({mount}) => {
+  load().then(({mount}) => {
     if (token !== revision) return;
-    dispose = mount(panel,{el,button,picker,getBest:level => getLearningBest('24',level),
-      recordBest:(level,score) => recordLearningBest('24',level,score)});
+    dispose = mount(panel,{el,button,picker,getBest:level => getLearningBest(id,level),
+      recordBest:(level,score) => recordLearningBest(id,level,score)});
   }).catch(() => {
-    if (token === revision) panel.replaceChildren('无法加载 24 点。',button('重试',paint));
+    if (token === revision) panel.replaceChildren('无法加载' + name + '。',button('重试',paint));
   });
 }
 function classroom(screen) {
