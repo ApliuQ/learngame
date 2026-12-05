@@ -365,6 +365,16 @@ test('九年级俄语有至少百题，覆盖媒体、习俗与实际交流',asy
     '选通知所传达的实际要求或变化：Вход только по билетам.')?.answer,'入场须凭票。');
 });
 
+test('九年级日语有至少百题，覆盖文化交流、环境与科技',async () => {
+  const {items,units} = await loadCurriculum(9,'japanese');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('文化体验'));
+  assert.equal(items.find(item => item.topic === '关注现实·用水调查' && item.prompt ===
+    '选调查报告中的日语句子表达的信息：先月より水の使用量が減りました。')?.answer,
+    '用水量比上个月减少了。');
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
