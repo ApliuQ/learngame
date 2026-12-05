@@ -177,6 +177,14 @@ test('五年级道德与法治有至少百题，覆盖公共生活与历史主�
     '选能满足所述需要的公共设施：让视障人士通过脚下的触感辨认通行方向')?.answer,'盲道');
 });
 
+test('五年级音乐有至少百题，覆盖民间音乐与合奏等主题',async () => {
+  const {items,units} = await loadCurriculum(5,'music');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('岭南之声'));
+  assert.equal(items.find(item => item.topic === '港澳之声' && item.prompt ===
+    '根据演唱形式和伴奏选相应术语：两段演唱之间插入没有人声的器乐段落')?.answer,'间奏');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
