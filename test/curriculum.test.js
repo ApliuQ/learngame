@@ -119,11 +119,13 @@ test('七年级的补编题库各有至少百题，覆盖本年级核心主题',
   }
 });
 
-test('八年级补编地理、道德法治与俄语练习，各有至少百题',async () => {
+test('八年级补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['geography','中国的疆域','辽东半岛与山东半岛所围隔出的内海','渤海'],
     ['civics','权利和义务','完成国家规定年限的学校教育','接受义务教育的义务'],
     ['russian','运动与爱好','играть на гитаре','弹吉他'],
+    ['history','近代不平等条约','第一次鸦片战争后签订，规定割香港岛给英国','《南京条约》'],
+    ['biology','人体对外界环境的感知','耳中接收空气振动并随之振动的薄膜','鼓膜'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(8,subject);
