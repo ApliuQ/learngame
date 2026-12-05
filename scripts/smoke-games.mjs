@@ -145,6 +145,7 @@ async function checkClassroom(name,cdp) {
 
 async function checkTwentyFour(name,cdp) {
   const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   await send('Page.navigate',{url:origin + '/?learning-regression#home?grade=2'});
   await wait(() => document.querySelector('[data-learning="24"]'));
   await evaluate(() => document.querySelector('[data-learning="24"]').click());
@@ -169,8 +170,21 @@ async function checkTwentyFour(name,cdp) {
   await key('1','Digit1');
   await touch('[data-op="+"]');
   await key('2','Digit2');
+  await use('[data-session-pause]',method);
+  await key('Backspace','Backspace');
+  assert.equal(await evaluate(() => document.querySelectorAll('[data-card]').length),3);
+  await use('[data-session-resume]',method);
   await key('Backspace','Backspace');
   assert.equal(await evaluate(() => document.querySelectorAll('[data-card]').length),4);
+  const merge = async (first,op,second) => {
+    await use('[data-card="' + first + '"]',method);
+    await use('[data-op="' + op + '"]',method);
+    await use('[data-card="' + second + '"]',method);
+  };
+  for (const [a,op,b] of [[0,'+',1],[0,'+',1],[0,'+',1]]) await merge(a,op,b);
+  const read = () => document.querySelectorAll('[data-card]').length;
+  assert.match(await evaluate(() => document.querySelector('.learning-session-body [role=status]').textContent),/还没有得到 24/);
+  await checkPracticeSession(cdp,use,method,read,4,name);
   await touch('[data-card="0"]');
   await key('+','Equal');
   await touch('[data-card="1"]');
@@ -181,22 +195,39 @@ async function checkTwentyFour(name,cdp) {
   await key('*','Digit8');
   await touch('[data-card="1"]');
   assert.match(await wait(() => {
-    const status = document.querySelector('.make-panel [role=status]')?.textContent;
+    const status = document.querySelector('.learning-session-body [role=status]')?.textContent;
     return status?.startsWith('成功！') && status;
   }),/新纪录.*补给/);
   await evaluate(() => { window.beforeLearningReload = true; });
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeLearningReload &&
     document.querySelector('.make-panel .game-best')?.textContent),/最佳：\d+ 秒/);
-  console.log(name + ' · 24：触控、键盘、撤销、结算、重载存档正常');
+  for (const [id,moves] of Object.entries({
+    medium:[[0,'+',1],[2,'÷',0],[0,'÷',1]],
+    hard:[[1,'÷',2],[0,'−',2],[0,'÷',1]],
+  })) {
+    await level(id);
+    for (const [a,op,b] of moves) await merge(a,op,b);
+    assert.match(await evaluate(() => document.querySelector('.learning-session-body [role=status]').textContent),/成功！.*新纪录/);
+    await checkPracticeReturn(cdp,use,method,'24');
+    await level(id);
+    assert.match(await evaluate(() => document.querySelector('.game-best').textContent),/最佳：\d+ 秒/);
+  }
+  console.log(name + ' · 24：三档通关、错算、撤销、暂停、重开、返回、重载存档正常');
 }
 
 async function checkPizza(name,cdp) {
   const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   await send('Page.navigate',{url:origin + '/?pizza-regression#home'});
   await wait(() => document.querySelector('[data-learning="pizza"]'));
   await evaluate(() => document.querySelector('[data-learning="pizza"]').click());
   await wait(() => document.querySelector('.pizza-art'));
+  await use('[data-submit]',method);
+  assert.match(await evaluate(() => document.querySelector('.learning-session-body').textContent),/还需调整/);
+  await use('[data-continue]',method);
+  await use('[data-piece="0"]',method);
+  await checkPracticeSession(cdp,use,method,() => document.querySelector('.pizza-progress').textContent,'已加料 0 / 2 片',name);
   const space = async selector => {
     await evaluate(selector => document.querySelector(selector).focus(),selector);
     await send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space'});
@@ -210,8 +241,7 @@ async function checkPizza(name,cdp) {
   await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   assert.match(await wait(() => document.querySelector('.pizza-progress').textContent),/1 \/ 2/);
   assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
-  await writeFile(resolve(output,'pizza-' + name + '.png'),Buffer.from(data,'base64'));
+  await capturePracticePage(cdp,'pizza',name);
   await space('[data-submit]');
   await space('[data-continue]');
   for (const count of [2,3,3,5]) {
@@ -224,11 +254,24 @@ async function checkPizza(name,cdp) {
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeLearningReload &&
     document.querySelector('.pizza-panel .game-best')?.textContent),/最佳：\d+ 秒/);
-  console.log(name + ' · pizza：扇形触控、键盘、五道订单结算、重载存档正常');
+  for (const [id,counts] of Object.entries({medium:[3,6,6,4,10],hard:[7,5,7,7,9]})) {
+    await level(id);
+    for (const count of counts) {
+      for (let i = 0; i < count; i++) await use('[data-piece="' + i + '"]',method);
+      await use('[data-submit]',method);
+      await use('[data-continue]',method);
+    }
+    assert.match(await evaluate(() => document.querySelector('.learning-session-body').textContent),/完成全部 5 份订单！.*新纪录/);
+    await checkPracticeReturn(cdp,use,method,'pizza');
+    await level(id);
+    assert.match(await evaluate(() => document.querySelector('.game-best').textContent),/最佳：\d+ 秒/);
+  }
+  console.log(name + ' · pizza：三档通关、错单返工、暂停、重开、返回、重载存档正常');
 }
 
 async function checkAtlas(name,cdp) {
   const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   const click = selector => evaluate(selector => document.querySelector(selector).click(),selector);
   await send('Page.navigate',{url:origin + '/?atlas-regression#home'});
   await wait(() => document.querySelector('[data-learning="atlas"]'));
@@ -245,7 +288,7 @@ async function checkAtlas(name,cdp) {
   await capture('map');
   await click('[data-subject="math"]');
   await click('[data-launch]');
-  const answerAtlas = async turn => {
+  const answerAtlas = async (turn,wrong = false,preferred = false) => {
     await wait(() => document.querySelector('[data-answer]'));
     const answer = await evaluate(() => {
       const prompt = document.querySelector('.atlas-question').textContent;
@@ -257,8 +300,9 @@ async function checkAtlas(name,cdp) {
       return [...document.querySelectorAll('[data-answer]')].findIndex(button => +button.textContent.split(' · ')[1] === result);
     });
     assert.ok(answer >= 0);
-    if (turn % 2) {
-      const key = 'asdf'[answer], code = 'Key' + key.toUpperCase();
+    const choice = wrong ? (answer + 1) % 4 : answer;
+    if (preferred ? method === 'keyboard' : turn % 2) {
+      const key = 'asdf'[choice], code = 'Key' + key.toUpperCase();
       await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
       await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
     } else {
@@ -267,12 +311,40 @@ async function checkAtlas(name,cdp) {
         node.scrollIntoView({block:'center'});
         const rect = node.getBoundingClientRect();
         return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
-      },answer);
+      },choice);
       await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
       await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     }
-    assert.match(await wait(() => document.querySelector('.atlas-feedback')?.textContent),/^正确！/);
+    assert.match(await wait(() => document.querySelector('.atlas-feedback')?.textContent),wrong ? /^正确答案：/ : /^正确！/);
   };
+  const pause = selector => use('[data-session-' + selector + ']',method);
+  const progress = () => [...document.querySelectorAll('.learning-session-body > p')].find(p => p.textContent.startsWith('航程')).textContent;
+  await answerAtlas(0,true,true);
+  await use('[data-advance]',method);
+  const beforePause = await evaluate(progress);
+  await pause('pause');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'a',code:'KeyA'});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA'});
+  assert.equal(await evaluate(() => !!document.querySelector('.atlas-feedback')),false);
+  await pause('restart');
+  await pause('cancel');
+  assert.equal(await evaluate(() => document.querySelector('.learning-session-body').hidden),true);
+  await pause('resume');
+  assert.equal(await evaluate(progress),beforePause);
+  for (let turn = 1; turn < 4; turn++) {
+    await answerAtlas(turn,true,true);
+    await use('[data-advance]',method);
+  }
+  assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'本次航线暂未点亮');
+  await use('[data-map]',method);
+  await use('[data-launch]',method);
+  await wait(() => document.querySelector('[data-answer]'));
+  await answerAtlas(0,false,true);
+  await use('[data-advance]',method);
+  await pause('restart');
+  await pause('confirm');
+  await wait(() => document.querySelector('[data-answer]'));
+  assert.match(await evaluate(progress),/航程 1 \/ 4 · 已答对 0 题/);
   for (let turn = 0; turn < 4; turn++) {
     await answerAtlas(turn);
     if (!turn) await capture('feedback');
@@ -289,8 +361,7 @@ async function checkAtlas(name,cdp) {
     await answerAtlas(turn);
     if (turn === 1) {
       assert.match(await evaluate(() => document.querySelector('.atlas-combat').textContent),/屏障展开/);
-      await evaluate(() => document.querySelector('.atlas-combat').scrollIntoView({block:'start'}));
-      await capture('guardian');
+      await capturePracticePage(cdp,'atlas-guardian',name);
     }
     await click('[data-advance]');
   }
@@ -298,19 +369,49 @@ async function checkAtlas(name,cdp) {
   await click('[data-map]');
   assert.equal(await evaluate(() => document.querySelector('[data-chapter="1"]').disabled),false);
   await click('[data-mission]');
+  for (const [id,count] of [['explore',6],['summit',8]]) {
+    await evaluate(id => {
+      const select = [...document.querySelectorAll('.atlas-section select')].find(select => select.querySelector('[value="scout"]'));
+      select.value = id;
+      select.dispatchEvent(new Event('change'));
+    },id);
+    await use('[data-launch]',method);
+    for (let turn = 0; turn < count; turn++) {
+      await answerAtlas(turn,false,true);
+      await use('[data-advance]',method);
+    }
+    assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'信标已点亮！');
+    await use('[data-map]',method);
+  }
+  for (const chapter of [1,2]) {
+    await use('[data-chapter="' + chapter + '"]',method);
+    for (let turn = 0; turn < 3; turn++) {
+      await wait(() => document.querySelector('[data-stance]'));
+      await use('[data-stance="' + (turn === 1 && chapter === 1 ? 'guard' : 'strike') + '"]',method);
+      await answerAtlas(turn,false,true);
+      await use('[data-advance]',method);
+    }
+    assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'守卫已击退！');
+    await use('[data-map]',method);
+  }
+  await use('[data-launch]',method);
+  await wait(() => document.querySelector('[data-exit-voyage]'));
+  await use('[data-exit-voyage]',method);
+  assert.ok(await wait(() => document.querySelector('.atlas-map')));
   await evaluate(() => { window.beforeAtlasReload = true; });
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeAtlasReload &&
     document.querySelector('[data-subject="math"][aria-label="数学，已点亮"]') &&
     document.querySelector('.atlas-panel')?.textContent),/已建造：瞭望台/);
   assert.equal(await evaluate(() => !!document.querySelector('[data-chapter-clear="0"]')),true);
+  assert.equal(await evaluate(() => document.querySelectorAll('[data-chapter-clear]').length),3);
   assert.match(await evaluate(() => document.querySelector('[data-mission]').textContent),/今日奖励已领取/);
   if (!only) {
     await click('[data-claim-supply]');
     assert.equal(await evaluate(() => !!document.querySelector('[data-claim-supply]')),false);
     assert.match(await evaluate(() => document.querySelector('.atlas-panel').textContent),/补给已入库/);
   }
-  console.log(name + ' · atlas：两种输入、信标、营地、章节守卫、每日委托与重载正常');
+  console.log(name + ' · atlas：三档远征、三章守卫、失败、暂停、重开、返回、每日委托与重载正常');
 }
 
 async function checkRobot(name,cdp) {
@@ -440,14 +541,14 @@ async function capturePracticePage({send,evaluate},game,name) {
 function practiceControls(cdp) {
   const {send,evaluate} = cdp;
   const use = async (selector,method) => {
-    const point = await evaluate(selector => {
+    const point = await evaluate((selector,method) => {
       const node = document.querySelector(selector);
       if (!node || node.disabled || !node.getClientRects().length) throw new Error('控件不可操作：' + selector);
-      node.focus();
-      node.scrollIntoView({block:'nearest'});
+      if (method === 'keyboard') node.focus();
+      node.scrollIntoView({block:method === 'touch' ? 'center' : 'nearest'});
       const {x,y,width,height} = node.getBoundingClientRect();
       return {x:x + width / 2,y:y + height / 2};
-    },selector);
+    },selector,method);
     if (method === 'touch') {
       await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
       await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
@@ -490,7 +591,8 @@ async function checkPracticeSession(cdp,use,method,read,initial,name) {
 async function checkPracticeReturn(cdp,use,method,id) {
   const {wait} = cdp;
   await use('.screen-learning header button:first-child',method);
-  await wait(id => document.querySelector('[data-learning="' + id + '"]'),id);
+  await wait(id => document.querySelector('[data-learning="' + id + '"]') &&
+    !document.querySelector('.curriculum-selection')?.textContent.startsWith('正在加载'),id);
   await use('[data-learning="' + id + '"]',method);
   await wait(() => document.querySelector('.learning-session-body .game-best'));
 }
