@@ -328,6 +328,15 @@ test('九年级历史有至少百题，覆盖多个时期的世界历史',async 
     '选与这一战后安排或国际行动相符的名称：1945年成立，以维护国际和平与安全为主要宗旨之一')?.answer,'联合国');
 });
 
+test('九年级音乐有至少百题，涵盖数字制作与戏曲品鉴',async () => {
+  const {items,units} = await loadCurriculum(9,'music');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('音乐的数字化'));
+  assert.equal(items.find(item => item.topic === '戏曲唱段听赏' && item.prompt ===
+    '选戏曲唱段或剧目对应的剧种：《天仙配》选段《夫妻双双把家还》')?.answer,'黄梅戏');
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
