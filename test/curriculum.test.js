@@ -113,6 +113,15 @@ test('四年级科学有至少百题，覆盖天气观测等教材主题',async 
     item.prompt.endsWith('：想记录一次降雨的总量'))?.answer,'用放在开阔平坦处的雨量器记录');
 });
 
+test('四年级语文有至少百题，覆盖转述与习作等教材主题',async () => {
+  const {items,units} = await loadCurriculum(4,'chinese');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('习作·我的动物朋友'));
+  assert.equal(items.find(item => item.topic === '口语交际·转述' && item.prompt ===
+    '选能把原话的信息完整传达给听话人的说法：班长对小禾说：“今天的值日换到午饭后。”小禾转告另一位值日生')?.answer,
+    '班长说，今天的值日改到午饭后。');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
