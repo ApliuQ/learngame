@@ -214,6 +214,15 @@ test('六年级科学有至少百题，覆盖栖息地与地表变化等主题',
     '选与场景相符的主要过程或结果：携带泥沙的水流进入较平静的湖泊，泥沙落到底部')?.answer,'泥沙沉积');
 });
 
+test('六年级语文有至少百题，涵盖小说阅读与梗概写作',async () => {
+  const {items,units} = await loadCurriculum(6,'chinese');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('口语交际·辩论'));
+  assert.equal(items.find(item => item.topic === '习作·写作品梗概' && item.prompt ===
+    '选最适合解决这一概括问题的方法：把同一追赶过程中的多个动作逐一抄了下来')?.answer,
+    '用一句话概括追赶过程，保留结果');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
