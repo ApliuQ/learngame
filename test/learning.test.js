@@ -25,6 +25,35 @@ import {rhythmLevels} from '../src/learning/rhythm-charts.js';
 import {RhythmTake,RhythmTransport,schedule} from '../src/learning/rhythm-timing.js';
 import {foodWebLevels} from '../src/learning/food-web-levels.js';
 import {checkWeb,linkIssue,traceFood} from '../src/learning/food-web-rules.js';
+import {idiomRoutes} from '../src/learning/idiom-chain-routes.js';
+import {canFinish,chainOptions,chainProgress,nextHint} from '../src/learning/idiom-chain-rules.js';
+
+test('成语驿路九关均有解；不允许同音代替同字、重复使用或跳过词义驿站',() => {
+  for (const [id,{routes}] of Object.entries(idiomRoutes)) {
+    assert.equal(routes.length,3);
+    for (const route of routes) {
+      const {cards,stops} = route, words = cards.map(([word]) => word);
+      assert.equal(new Set(words).size,words.length);
+      assert.equal(stops.length,['easy','medium','hard'].indexOf(id));
+      assert.ok(cards.every(([word,meaning]) => word.length === 4 && meaning));
+      assert.ok(stops.every(({accepts}) => accepts.every(word => words.includes(word))));
+      const path = [];
+      while (!canFinish(route,path)) {
+        const hint = nextHint(route,path);
+        assert.ok(chainOptions(route,path).includes(hint));
+        path.push(hint);
+        assert.ok(path.length <= cards.length);
+      }
+      assert.equal(new Set(path).size,path.length);
+      assert.equal(chainProgress(route,path),stops.length);
+    }
+  }
+  assert.equal(nextHint(idiomRoutes.easy.routes[0],['意味深长','长驱直入']),null);
+  const route = idiomRoutes.hard.routes[0];
+  assert.equal(canFinish(route,['快人快语']),false);
+  assert.equal(chainProgress(route,['万众一心','马到成功']),1);
+  assert.deepEqual(chainOptions({start:'一本正经',cards:[['精益求精',''],['经久不息','']]},[]),['经久不息']);
+});
 
 test('九个生态站的食物网可接通，中断只沿失去来源的路径传递',() => {
   for (const {sites} of Object.values(foodWebLevels)) {
