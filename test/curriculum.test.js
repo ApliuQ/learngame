@@ -231,6 +231,15 @@ test('六年级道德与法治有至少百题，覆盖国家机构和未成年�
     '选依法承担这一职责的国家机关：依法审理案件，作出判决或裁定')?.answer,'人民法院');
 });
 
+test('六年级音乐有至少百题，覆盖听赏、配乐与演出',async () => {
+  const {items,units} = await loadCurriculum(6,'music');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('毕业音乐会'));
+  assert.equal(items.find(item => item.topic === '舞蹈配乐工作坊' && item.prompt ===
+    '选与舞蹈需要直接相符的配乐安排：整组舞者需要在同一时刻开始第一步')?.answer,
+    '用清楚的预备拍提示开始');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
