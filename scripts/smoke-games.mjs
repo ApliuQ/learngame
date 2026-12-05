@@ -3,6 +3,7 @@ import {mkdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {difficulties} from '../src/data.js';
 import {games} from '../src/games.js';
+import {tangramLevels} from '../src/learning/tangram-levels.js';
 
 const origin = process.env.SITE_URL ?? 'http://localhost:5173';
 const chrome = process.env.CHROME_URL ?? 'http://localhost:9335';
@@ -23,6 +24,7 @@ const leverOnly = only === 'lever';
 const spellingOnly = only === 'spelling';
 const elementsOnly = only === 'elements';
 const typingOnly = only === 'typing';
+const tangramOnly = only === 'tangram';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
@@ -30,7 +32,7 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -1218,6 +1220,81 @@ async function checkTyping(name,cdp) {
   console.log(name + ' · typing：三档通关、错字定位、回改、暂停、重开和刷新存档正常');
 }
 
+async function checkTangram(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const control = id => '[data-tangram-control="' + id + '"]';
+  const status = () => document.querySelector('.tangram-panel .learning-session-body [role="status"]')?.textContent;
+  const pose = () => document.querySelector('[data-tangram-pose]').dataset.tangramPose.split(',').map(Number);
+  const key = async (key,code = key) => {
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+  };
+  const move = async (x,y) => {
+    if (method === 'keyboard') {
+      const [a,b] = await evaluate(pose);
+      for (let i = 0; i < Math.abs(x - a); i++) await key(x > a ? 'ArrowRight' : 'ArrowLeft');
+      for (let i = 0; i < Math.abs(y - b); i++) await key(y > b ? 'ArrowDown' : 'ArrowUp');
+    } else {
+      const point = await evaluate((x,y) => {
+        const svg = document.querySelector('.tangram-board-image');
+        svg.scrollIntoView({block:'center'});
+        const {left,top,width,height} = svg.getBoundingClientRect(), view = svg.viewBox.baseVal;
+        return {x:left + (x - view.x) / view.width * width,y:top + (y - view.y) / view.height * height};
+      },x,y);
+      await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+      await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }
+    assert.deepEqual((await evaluate(pose)).slice(0,2),[x,y]);
+  };
+  const place = () => method === 'keyboard' ? key('Enter') : use(control('place'),method);
+  await send('Page.navigate',{url:origin + '/?tangram#learning?play=tangram'});
+  await wait(() => document.querySelector('[data-tangram-title]'));
+  const initial = await evaluate(status);
+  await use(control('hint'),method);
+  assert.ok(await evaluate(() => document.querySelector('.tangram-reference')));
+  await checkPracticeSession(cdp,use,method,status,initial,name);
+  for (const [id,{rounds}] of Object.entries(tangramLevels)) {
+    await level(id);
+    for (const [index,{tiles}] of rounds.entries()) {
+      for (const [i,[,x,y,turn,flip]] of tiles.entries()) {
+        await use('[data-tangram-piece="' + i + '"]',method);
+        if (id === 'easy' && index === 0 && i === 0) {
+          await move(0,0);
+          await place();
+          assert.match(await evaluate(status),/超出了目标轮廓/);
+        }
+        if (id === 'easy' && index === 0 && i === 1) {
+          await move(2,2);
+          await keyOrControl('r','KeyR','turn');
+          await keyOrControl('r','KeyR','turn');
+          await place();
+          assert.match(await evaluate(status),/重叠/);
+        }
+        await move(x,y);
+        const [, , currentTurn] = await evaluate(pose);
+        for (let j = 0; j < (turn - currentTurn + 4) % 4; j++) await keyOrControl('r','KeyR','turn');
+        if (flip) await keyOrControl('f','KeyF','flip');
+        await place();
+        if (id === 'hard' && index === 2 && i === 4) await capturePracticePage(cdp,'tangram',name);
+      }
+      assert.equal(await evaluate(status),'轮廓已完整填满！');
+      await use('[data-tangram-next]',method);
+    }
+    assert.match(await evaluate(status),new RegExp('完成 3 幅图。超界或重叠 ' + (id === 'easy' ? 2 : 0) + ' 次，使用参考 0 次'));
+    await checkPracticeReturn(cdp,use,method,'tangram');
+  }
+  await evaluate(() => {window.beforeTangramReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeTangramReload && document.querySelector('.tangram-panel .game-best')?.textContent),/失误与参考共 2 次/);
+  console.log(name + ' · tangram：三档九图通关、翻面、超界与重叠拒绝、暂停、重开和存档正常');
+
+  function keyOrControl(keyValue,code,id) {
+    return method === 'keyboard' ? key(keyValue,code) : use(control(id),method);
+  }
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -1839,6 +1916,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'typing';
       await checkTyping(name,cdp);
     }
+    if (!only || tangramOnly) {
+      mode = 'tangram';
+      await checkTangram(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -1874,6 +1955,7 @@ try {
   if (!only || spellingOnly) console.log('Chrome：单词拼写塔覆盖 ' + selected.length + ' 种尺寸');
   if (!only || elementsOnly) console.log('Chrome：元素档案柜覆盖 ' + selected.length + ' 种尺寸');
   if (!only || typingOnly) console.log('Chrome：键盘抄录站覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || tangramOnly) console.log('Chrome：七巧板图坊覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }

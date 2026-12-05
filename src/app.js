@@ -28,6 +28,7 @@ const learningGames = {
   spelling:{name:'单词拼写塔',rule:'根据中文线索和字母反馈拼出英语单词',style:'spell-panel',load:() => import('./learning/spelling.js')},
   elements:{name:'元素档案柜',rule:'把化学符号归入正确的元素档案',style:'elements-panel',load:() => import('./learning/elements.js')},
   typing:{name:'键盘抄录站',rule:'抄录英文原文，练习大小写与标点',style:'typing-panel',load:() => import('./learning/typing.js')},
+  tangram:{name:'七巧板图坊',rule:'旋转和翻转拼板，填满几何剪影',style:'tangram-panel',load:() => import('./learning/tangram.js')},
 };
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];
