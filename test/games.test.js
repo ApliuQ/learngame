@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {builtins} from '../src/data.js';
-import {SideGame, mazeChoices, mazeRoute} from '../src/games.js';
+import {SideGame, mazeChoices, mazeRoute, warmupRules} from '../src/games.js';
 
 const words = builtins[0].words;
 const game = mode => {
@@ -160,4 +160,13 @@ test('小游戏按自定义局时或题量结算，使用玩法成绩而非生�
   play(limited,0,100,false);
   play(limited,1,200);
   assert.equal(limited.summary().winner,1);
+});
+
+test('新手热身不限单题，每方最多五题、整局最多二十秒',() => {
+  const engine = new SideGame(words,warmupRules,null,'blitz');
+  engine.start(100);
+  assert.deepEqual(engine.tick(15100),[]);
+  assert.equal(engine.config.questionLimit,5);
+  assert.equal(engine.tick(20100)[0].type,'timeup');
+  assert.equal(engine.summary().elapsed,20000);
 });

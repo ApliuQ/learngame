@@ -15,6 +15,7 @@ export const games = {
   match:{name:'答题连连看',icon:'🧩',rule:'为高亮题目找到配对的答案，消除两组卡片获胜'},
   board:{name:'大富翁棋盘',icon:'🎲',rule:'先答对再掷骰，按点数前进，先到终点获胜'},
 };
+export const warmupRules = {timePerQuestion:0,questionLimit:5,roundSeconds:20,speakInBattle:false};
 
 export const mazeRoute = [[0,0],[1,0],[1,1],[2,1],[3,1],[3,2],[2,2],[2,3],[3,3]];
 export const boardRoute = [[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[4,2],[4,3],[4,4],

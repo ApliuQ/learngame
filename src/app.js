@@ -5,7 +5,7 @@ import {allLists, badges, dayKey, deleteList, exportLists, getBestScores, getPro
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, explainQuestion, mathFormats, practiceItems, practiceSummary, questionKey, usesNumbers} from './practice.js';
 import {subjectNames} from './subjects.js';
-import {boardRoute, games, SideGame, mazeChoices, mazeRoute} from './games.js';
+import {boardRoute, games, SideGame, mazeChoices, mazeRoute, warmupRules} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
 
 const app = document.getElementById('app');
@@ -178,6 +178,27 @@ function heroArt(hero, large = false) {
   return el('div',{class:'hero-art' + (large ? ' hero-large' : ''),style:'--hero:' + hero.color,'aria-hidden':true},
     el('span',{class:'hero-glyph'},hero.icon));
 }
+function showGuide() {
+  dialog('新手指南',(body,close) => {
+    body.append(el('ol',{class:'guide-steps'},
+      el('li',null,el('strong',null,'选题库'),el('p',null,'先选年级，再选学科；同一个题库可换不同玩法。')),
+      el('li',null,el('strong',null,'选玩法和对手'),el('p',null,'支持同屏双人、挑战电脑和单人闯关。第一次可以从热身开始。')),
+      el('li',null,el('strong',null,'试着作答'),el('p',null,'点答案，或用左侧 A / S / D / F、右侧 J / K / L / ;。按空格或 Esc 暂停。'))),
+    el('p',{class:'muted'},'热身最多 5 题、整局 20 秒，不限每题时间，不要求获胜。未选题库时用二年级数学。'),
+    button('开始热身',() => {
+      close();
+      if (!grade || !subject) {
+        grade = 2;
+        subject = 'math';
+        stage = 0;
+        pack = null;
+        campaignPage = -1;
+      }
+      game = 'blitz';
+      begin(null,'warmup',difficulties[0],15,'热身伙伴 · 霜');
+    },{class:'primary'}));
+  });
+}
 function home(screen) {
   const profile = getProfile();
   const start = opponent => {
@@ -223,7 +244,9 @@ function home(screen) {
     el('section',{class:'home-body'},el('p',{class:'eyebrow'},'LEARNING ARENA'),
       el('h1',null,'学习擂台'),
       el('p',{class:'tagline'},'按年级和学科选题，再选想玩的游戏'),
-      button('成长档案 · ⭐ ' + profile.stars + ' · 🪙 ' + profile.coins,showProfile),
+      el('div',{class:'actions center'},
+        button('新手指南',showGuide),
+        button('成长档案 · ⭐ ' + profile.stars + ' · 🪙 ' + profile.coins,showProfile)),
       el('h2',null,'选择年级'),
       el('div',{class:'actions center','aria-label':'选择学段'},gradeStages.map(([label],i) =>
         choose(label,stage === i,() => {stage = i; select(null);}))),
@@ -268,7 +291,7 @@ function showWords(list) {
   });
 }
 function dialog(title, render) {
-  const modal = el('dialog',null);
+  const modal = el('dialog',{'aria-label':title});
   const close = () => modal.close();
   const content = el('div',{class:'dialog-body'});
   modal.append(el('h2',null,title),content,button('关闭',close,{class:'dialog-close'}));
@@ -394,7 +417,8 @@ function createMatch(list, kind, bot, hero2, name2, level, bank, daily) {
     names:[settings.name1 || '玩家一',name2 || '玩家二'],
     config:{...settings.config,arena,curriculum:!!bank,mathFormat:numberFormat() ? settings.mathFormat : 'choice',
       ...(kind === 'campaign' ? {speakInBattle:false} : {}),
-      ...(daily ? {timePerQuestion:8,questionLimit:20,roundSeconds:0} : {})}};
+      ...(daily ? {timePerQuestion:8,questionLimit:20,roundSeconds:0} : {}),
+      ...(kind === 'warmup' ? warmupRules : {})}};
 }
 async function begin(list, kind, bot, hero2, name2, level, daily) {
   const token = ++revision;
@@ -928,7 +952,8 @@ function result(screen) {
   }
   const {match,summary,rewards} = completed, won = summary.winner === 0, campaign = match.kind === 'campaign';
   const stars = campaign ? earnedStars(summary,match.config.maxHp) : 0;
-  const title = summary.winner === null ? '平局' : match.kind === 'human' ? match.names[summary.winner] + ' 获胜' : won ? '你赢了' : '惜败';
+  const title = match.kind === 'warmup' ? '热身完成' :
+    summary.winner === null ? '平局' : match.kind === 'human' ? match.names[summary.winner] + ' 获胜' : won ? '你赢了' : '惜败';
   const stats = player => [
     ['答对',player.correct],['答错',player.wrong],['超时',player.timeouts],['正确率',pct(player.accuracy)],
     ['最高连击',player.best],...(game === 'arena' ? [['总伤害',player.damage],['剩余生命',player.hp]] : [['玩法成绩',player.progress]]),
@@ -949,14 +974,14 @@ function result(screen) {
     el('p',{class:'muted'},'用时 ' + Math.floor(summary.elapsed / 60000) + ' 分 ' + Math.floor(summary.elapsed / 1000 % 60) + ' 秒'),
     match.kind === 'bot' && !match.daily ? el('p',null,match.bot.name + ' · ' + recordLine(getRecords(match.saveKey)[match.bot.id])) : null),
     el('div',{class:'result-grid'},cards),el('div',{class:'actions center'},
-      button(won ? '再来一次' : '重试',() => {activeMatch = match; go('battle');},{class:'primary'}),
+      button(won || match.kind === 'warmup' ? '再来一次' : '重试',() => {activeMatch = match; go('battle');},{class:'primary'}),
       campaign && won && match.level < levelCount ? button('下一关',() => {
         const next = match.level + 1;
         const i = (next - 1) % heroes.length;
         const hero = heroes[i].id === settings.hero1 ? heroes[(i + 25) % heroes.length] : heroes[i];
         begin(match.list,'campaign',levelProfile(next),hero.id,'第 ' + next + ' 关 · ' + hero.name,next);
       }) : null,
-      match.daily ? null : campaign ? button('回选关',() => {campaignPage = -1; go('levels');}) :
+      match.daily || match.kind === 'warmup' ? null : campaign ? button('回选关',() => {campaignPage = -1; go('levels');}) :
         button(match.kind === 'bot' ? '换难度' : '换设置',() => setSetupStep(match.kind === 'bot' ? 1 : 0)),
       button('回主页',() => go('home',match.isWord ? 'custom' : ''))));
 }

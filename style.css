@@ -45,6 +45,9 @@ small,.muted { color:var(--muted); }
 .game-picker { margin-block:.6rem 1rem; }
 .game-best { font-weight:800; color:var(--gold); }
 .badges { padding-inline-start:1.3rem; }
+.guide-steps { padding-inline-start:1.4rem; }
+.guide-steps li + li { margin-top:.65rem; }
+.guide-steps p { margin:.15rem 0 0; }
 .curriculum-selection { margin-block:1.15rem; }
 .curriculum-selection h2 { margin-block:.6rem; }
 .screen-home .home-body h1 { font-size:clamp(2.8rem,8vw,6.2rem); }
