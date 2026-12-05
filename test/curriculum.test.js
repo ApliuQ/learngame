@@ -131,6 +131,14 @@ test('四年级道德与法治有至少百题，覆盖班集体和自我保护�
     '按公开约定当场唱票并复核票数');
 });
 
+test('四年级音乐有至少百题，覆盖民间音乐与读谱',async () => {
+  const {items,units} = await loadCurriculum(4,'music');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('江南水乡丝竹声'));
+  assert.equal(items.find(item => item.topic === '音程度数' && item.prompt ===
+    '把起止音和中间音都算在内，选两个音的度数：同组的 C 和 F')?.answer,'四度');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
