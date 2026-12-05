@@ -1,3 +1,5 @@
+import {learningSession} from './session.js';
+
 export const clockLevels = {
   easy:{name:'入门 · 整点和半点',orders:[
     {label:'图书角开门',hour:7,minute:0},
@@ -26,7 +28,9 @@ export function dialValue(x,y,steps) {
 }
 export const hourAngle = (hour,minute) => (hour % 12) * 30 + minute / 2;
 
-export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
+export function mount(container,ui) {
+  const {el,button,picker,getBest,recordBest,sendSupply} = ui;
+  const panel = learningSession(container,ui,() => start('[data-clock-order]'));
   let level = 'easy', index, hour, minute, hand, misses, feedback, accepted;
   const status = text => el('p',{role:'status',class:'clock-status'},text);
   function start(focus) {
@@ -110,7 +114,7 @@ export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
         el('strong',{'aria-live':'polite'},hour + ':' + minuteText(minute)),
         button('+',() => adjust(1,'[data-clock-more]'),{
           'data-clock-more':'','aria-label':hand === 'hour' ? '加一小时' : '加一分钟',disabled:accepted})),
-      status(feedback || '短针指小时，长针指分钟。'),
+      status(feedback || '棕色短针指小时，蓝色长针指分钟。'),
       accepted ? button(index + 1 === orders.length ? '查看结算' : '下一项',() => next(orders),
         {class:'primary','data-clock-next':''}) :
         button('核对钟面',() => check(order),{class:'primary','data-clock-check':''}));

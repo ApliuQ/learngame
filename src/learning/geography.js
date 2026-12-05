@@ -1,3 +1,5 @@
+import {learningSession} from './session.js';
+
 export const geoLevels = {
   easy:{name:'入门 · 找到交点',step:30,tasks:[
     {text:'前往北纬 30°、东经 60°。',lat:30,lon:60},
@@ -5,14 +7,14 @@ export const geoLevels = {
     {text:'前往赤道上、东经 90° 的点。',lat:0,lon:90},
   ]},
   medium:{name:'进阶 · 跨越分界线',step:30,tasks:[
-    {text:'从南纬 30°、东经 30° 向北移动 60 个纬度，保持经度不变。',start:[-30,30],delta:[60,0]},
-    {text:'从北纬 60°、东经 30° 向西移动 90 个经度，保持纬度不变。',start:[60,30],delta:[0,-90]},
-    {text:'从南纬 30°、西经 60° 向东移动 60 个经度，保持纬度不变。',start:[-30,-60],delta:[0,60]},
+    {text:'从南纬 30°、东经 30° 向北跨越 60° 纬度，保持经度不变。',start:[-30,30],delta:[60,0]},
+    {text:'从北纬 60°、东经 30° 向西跨越 90° 经度，保持纬度不变。',start:[60,30],delta:[0,-90]},
+    {text:'从南纬 30°、西经 60° 向东跨越 60° 经度，保持纬度不变。',start:[-30,-60],delta:[0,60]},
   ]},
   hard:{name:'挑战 · 组合两段航线',step:20,tasks:[
-    {text:'从南纬 20°、西经 20° 出发，先向北移动 60 个纬度，再向东移动 80 个经度。',start:[-20,-20],delta:[60,80]},
-    {text:'从北纬 20°、东经 80° 出发，先向西移动 140 个经度，再向南移动 60 个纬度。',start:[20,80],delta:[-60,-140]},
-    {text:'从南纬 40°、西经 80° 出发，先向北移动 40 个纬度，再向东移动 160 个经度。',start:[-40,-80],delta:[40,160]},
+    {text:'从南纬 20°、西经 20° 出发，先向北跨越 60° 纬度，再向东跨越 80° 经度。',start:[-20,-20],delta:[60,80]},
+    {text:'从北纬 20°、东经 80° 出发，先向西跨越 140° 经度，再向南跨越 60° 纬度。',start:[20,80],delta:[-60,-140]},
+    {text:'从南纬 40°、西经 80° 出发，先向北跨越 40° 纬度，再向东跨越 160° 经度。',start:[-40,-80],delta:[40,160]},
   ]},
 };
 
@@ -30,7 +32,9 @@ export function coordinates(step) {
   };
 }
 
-export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
+export function mount(container,ui) {
+  const {el,button,picker,getBest,recordBest,sendSupply} = ui;
+  const panel = learningSession(container,ui,() => reset('[data-geo-order]'));
   let level = 'easy', index, choice, cursor, misses, feedback, correct;
   const pointSelector = point => '[data-coordinate="' + point.join(',') + '"]';
   function reset(focus) {
@@ -60,8 +64,8 @@ export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
     if (correct) feedback = '定位成功：' + coordinate(lat,lon) + '。';
     else {
       misses++;
-      feedback = [choice[0] !== lat ? '核对纬度：向北看上方，向南看下方。' : '',
-        choice[1] !== lon ? '核对经度：向东看右方，向西看左方。' : ''].filter(Boolean).join(' ');
+      feedback = [choice[0] !== lat ? (lat > choice[0] ? '向北' : '向南') + '核对纬度。' : '',
+        choice[1] !== lon ? (lon > choice[1] ? '向东' : '向西') + '核对经度。' : ''].filter(Boolean).join(' ');
     }
     draw(correct ? '[data-geo-next]' : '[data-geo-check]');
   }

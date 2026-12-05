@@ -1,3 +1,5 @@
+import {learningSession} from './session.js';
+
 export const denominations = [1000,500,200,100,50,20,10];
 const order = (name,price,paid,stock) => ({name,price,paid,stock});
 export const marketLevels = {
@@ -31,7 +33,9 @@ export function checkChange(order,pieces) {
   return 'exact';
 }
 
-export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
+export function mount(container,ui) {
+  const {el,button,picker,getBest,recordBest,sendSupply} = ui;
+  const panel = learningSession(container,ui,() => start('[data-market-heading]'));
   let level = 'easy', index, pieces, counted, mistakes, receipt, message;
   function start(target) {
     index = 0; counted = 0; mistakes = 0; newOrder();
@@ -56,8 +60,9 @@ export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
       message = money(order.paid) + ' − ' + money(order.price) + ' = ' + money(due) + '，找零正确！';
     } else {
       mistakes++;
-      message = result === 'short' ? '找少了，还差 ' + money(due - actual) + '。' :
-        '找多了，多出 ' + money(actual - due) + '。';
+      message = (result === 'short' ? '找少了，还差 ' + money(due - actual) + '。' :
+        '找多了，多出 ' + money(actual - due) + '。') +
+        ' 实付减去标价：' + money(order.paid) + ' − ' + money(order.price) + ' = ' + money(due) + '。';
     }
     draw(receipt ? '[data-market-next]' : '[data-market-check]');
   }
@@ -94,7 +99,7 @@ export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
               disabled:receipt || pieces[i] >= order.stock[i]}))))),
       el('p',{role:'status',class:'market-message'},message || '先计算实付与标价的差，再配出零钱。'),
       receipt ? button(index + 1 === orders.length ? '查看结算' : '下一单',() => next(orders),{class:'primary','data-market-next':''}) :
-        button('核对找零',() => submit(order),{class:'primary','data-market-check':''}));
+        button('核对找零',() => submit(order),{class:'primary','data-market-check':'',disabled:!totalChange(pieces)}));
     if (target) (panel.querySelector(target + ':not(:disabled)') ??
       panel.querySelector('[data-market-add]:not(:disabled),[data-market-check]'))?.focus();
   }
