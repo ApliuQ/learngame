@@ -50,6 +50,8 @@ small,.muted { color:var(--muted); }
 .guide-steps p { margin:.15rem 0 0; }
 .curriculum-selection { margin-block:1.15rem; }
 .curriculum-selection h2 { margin-block:.6rem; }
+.curriculum-selection > .field { width:min(100%,30rem); margin:.7rem auto .35rem; }
+.curriculum-selection > .field select { width:100%; min-width:0; }
 .screen-home .home-body h1 { font-size:clamp(2.8rem,8vw,6.2rem); }
 .game-board { background:#24213d; border:1px solid #ffffff30; border-radius:1rem; margin-bottom:.65rem; padding:.6rem; }
 .game-heading, .game-lane { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }

@@ -10,7 +10,7 @@ import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, l
 
 const app = document.getElementById('app');
 let settings = getSettings(), dispose = () => {}, route = '', draftDirty = false, arena = 'word', game = 'arena';
-let grade = null, subject = null, stage = 0, pack = null, revision = 0;
+let grade = null, subject = null, unit = '', stage = 0, pack = null, revision = 0;
 let setupStep = 0, campaignPage = -1, botHero = null, activeMatch = null, completed = null;
 const screens = {home,setup,lists,levels,battle,result,classroom};
 const listFor = id => allLists().find(l => l.id === id);
@@ -25,7 +25,7 @@ const saveKey = () => grade && subject ? curriculumKey(grade,subject) : arena;
 const arenaName = () => grade && subject ? gradeLabel(grade) + ' · ' + subjects[subject] : arenas[arena].name;
 const customWords = () => !grade && arena === 'word';
 const numberFormat = () => game === 'arena' && (grade ? grade <= 2 && subject === 'math' : usesNumbers(arena));
-const contents = level => grade ? pack?.[subject]?.units.join(' · ') || '教材配套练习' : practiceSummary(arena,level);
+const contents = level => grade ? unit || pack?.[subject]?.units.join(' · ') || '教材配套练习' : practiceSummary(arena,level);
 
 function el(tag, attributes, ...children) {
   const node = document.createElement(tag);
@@ -136,6 +136,7 @@ function go(name, query = '') {
   if (grade) {
     args.set('grade',grade);
     if (subject) args.set('subject',subject);
+    if (subject && unit) args.set('unit',unit);
   } else if (arena !== 'word') args.set('arena',arena);
   else if (stage && name === 'home') args.set('stage',stage);
   if (game !== 'arena') args.set('game',game);
@@ -160,6 +161,7 @@ function fromHash() {
   if (grade !== nextGrade) pack = null;
   grade = nextGrade;
   subject = nextSubject;
+  unit = subject ? args.get('unit') || '' : '';
   stage = grade ? gradeStages.findIndex(([,entries]) => entries.includes(grade)) : Number(args.get('stage')) || 0;
   if (!gradeStages[stage]) stage = 0;
   arena = nextArena;
@@ -190,6 +192,7 @@ function showGuide() {
       if (!grade || !subject) {
         grade = 2;
         subject = 'math';
+        unit = '';
         stage = 0;
         pack = null;
         campaignPage = -1;
@@ -212,6 +215,7 @@ function home(screen) {
     if (grade !== nextGrade) pack = null;
     grade = nextGrade;
     subject = nextSubject;
+    unit = '';
     arena = 'word';
     campaignPage = -1;
     go('home');
@@ -263,10 +267,28 @@ function home(screen) {
       !grade && (arena !== 'word' || new URLSearchParams(location.hash.split('?')[1]).has('custom')) ?
         [el('h2',null,arenaName()),gamesMenu()] : null));
   if (!grade) return;
-  const render = () => selection.replaceChildren(el('h2',null,'选择学科'),
-    el('div',{class:'actions center','aria-label':'选择学科'},gradeSubjects[grade].map(id =>
-      choose(subjects[id],subject === id,() => select(grade,id),!pack[id]))),
-    ...(pack[subject] ? [el('p',{class:'muted'},pack[subject].items.length + ' 题 · ' + contents()),...gamesMenu()] : []));
+  const render = () => {
+    const bank = pack[subject];
+    if (bank && !bank.units.includes(unit)) unit = '';
+    selection.replaceChildren(el('h2',null,'选择学科'),
+      el('div',{class:'actions center','aria-label':'选择学科'},gradeSubjects[grade].map(id =>
+        choose(subjects[id],subject === id,() => select(grade,id),!pack[id]))));
+    if (!bank) return;
+    const counts = new Map();
+    for (const item of bank.items) counts.set(item.topic,(counts.get(item.topic) || 0) + 1);
+    const summary = el('p',{class:'muted',role:'status'});
+    const updateCount = () => {summary.textContent = (unit ? counts.get(unit) : bank.items.length) + ' 题';};
+    selection.append(picker('练习单元',[['','全部单元'],...bank.units.map(topic => [topic,topic + '（' + counts.get(topic) + ' 题）'])],
+      unit,value => {
+        unit = value;
+        const args = new URLSearchParams(location.hash.split('?')[1]);
+        if (unit) args.set('unit',unit);
+        else args.delete('unit');
+        history.replaceState(null,'','#home?' + args);
+        updateCount();
+      }),summary,...gamesMenu());
+    updateCount();
+  };
   if (pack) render();
   else {
     selection.textContent = '正在加载题库…';
@@ -291,9 +313,9 @@ function classroom(screen) {
   const token = revision;
   loadCurriculum(grade,subject).then(bank => {
     if (token !== revision) return;
-    let teams = 2, count = 12, unit = '', round;
+    let teams = 2, count = 12, selectedUnit = bank.units.includes(unit) ? unit : '', round;
     const teamName = i => ['一','二','三','四'][i] + '队';
-    const eligible = () => unit ? bank.items.filter(item => item.topic === unit) : bank.items;
+    const eligible = () => selectedUnit ? bank.items.filter(item => item.topic === selectedUnit) : bank.items;
     const start = () => {
       round = new ClassroomRound(eligible(),teams,count);
       drawRound();
@@ -306,7 +328,7 @@ function classroom(screen) {
         el('p',null,'按队轮流作答；答对得 1 分。可用触控或按 A、S、D、F 选答案。'),
         el('div',{class:'classroom-settings'},
           picker('分组',[[2,'2 队'],[3,'3 队'],[4,'4 队']],teams,value => {teams = Number(value);}),
-          picker('单元',[['','全部单元'],...bank.units.map(topic => [topic,topic])],unit,value => {unit = value; update();}),
+          picker('单元',[['','全部单元'],...bank.units.map(topic => [topic,topic])],selectedUnit,value => {selectedUnit = value; update();}),
           picker('题量',[[4,'4 题'],[8,'8 题'],[12,'12 题'],[20,'20 题'],[30,'30 题']],count,value => {count = Number(value); update();})),
         available,button('开始课堂答题',start,{class:'primary'}));
       update();
@@ -485,7 +507,7 @@ function mathFormatPicker() {
 }
 function createMatch(list, kind, bot, hero2, name2, level, bank, daily) {
   const isWord = customWords();
-  return {arena,game,list,kind,bot,level,daily,saveKey:saveKey(),name:arenaName(),isWord,
+  return {arena,game,list,kind,bot,level,daily,unit,saveKey:saveKey(),name:arenaName(),isWord,
     items:bank?.items ?? (isWord ? list.words : practiceItems(arena,level)),
     topic:bank ? bank.units.slice(0,2).join(' · ') : isWord ? list.name : contents(level),heroes:[heroFor(settings.hero1),heroFor(hero2)],
     names:[settings.name1 || '玩家一',name2 || '玩家二'],
@@ -498,7 +520,7 @@ async function begin(list, kind, bot, hero2, name2, level, daily) {
   const token = ++revision;
   let bank;
   try {
-    if (grade) bank = await loadCurriculum(grade,subject,level);
+    if (grade) bank = await loadCurriculum(grade,subject,level,unit);
   } catch {
     if (token === revision) toast('无法读取题库，请联网后重试');
     return;
@@ -789,7 +811,7 @@ function gameBoard(match,engine) {
   return {board,render,animate};
 }
 function battle(screen) {
-  if (activeMatch?.saveKey !== saveKey() || activeMatch?.game !== game) {
+  if (activeMatch?.saveKey !== saveKey() || activeMatch?.game !== game || activeMatch?.unit !== unit) {
     if (grade) {
       screen.append(header(arenaName()),el('p',{class:'panel'},'请先从首页开始一局。'));
       return;
@@ -1064,7 +1086,7 @@ function battle(screen) {
   };
 }
 function result(screen) {
-  if (completed?.match.saveKey !== saveKey() || completed?.match.game !== game) {
+  if (completed?.match.saveKey !== saveKey() || completed?.match.game !== game || completed?.match.unit !== unit) {
     screen.append(header('对战结果'),el('div',{class:'panel'},'暂无对战结果。',button('回主页',() => go('home'))));
     return;
   }

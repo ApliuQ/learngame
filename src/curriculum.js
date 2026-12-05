@@ -36,11 +36,16 @@ export function loadGrade(grade) {
   }
   return packs.get(grade);
 }
-export async function loadCurriculum(grade,subject,level) {
+export async function loadCurriculum(grade,subject,level,unit = '') {
   if (!validCurriculum(grade,subject)) throw new Error('请选择该年级的学科');
   const pack = await loadGrade(grade);
   const bank = pack[subject];
   if (!bank) throw new Error('该题库尚未就绪');
+  if (unit) {
+    if (!bank.units.includes(unit)) throw new Error('该单元不存在');
+    const items = bank.items.filter(item => item.topic === unit);
+    return {...bank,units:[unit],items};
+  }
   if (level && Number(grade) === 2 && subject === 'math') {
     const twoDigit = bank.items.filter(item => item.operation === '+' || item.operation === '−');
     const select = items => {

@@ -14,6 +14,9 @@ test('12 个年级的每个学科都有可答题库，并兼容所有玩法',asy
     for (const subject of subjects) {
       const {items,units} = pack[subject];
       assert.ok(items.length >= 100,grade + '.' + subject + ' 只有 ' + items.length + ' 题');
+      const unitCounts = new Map();
+      for (const item of items) unitCounts.set(item.topic,(unitCounts.get(item.topic) || 0) + 1);
+      for (const unit of units) assert.ok(unitCounts.get(unit) >= 12,grade + '.' + subject + ' ' + unit);
       assert.equal(new Set(items.map(questionKey)).size,items.length,grade + '.' + subject);
       for (const item of items) {
         assert.ok(units.includes(item.topic));
@@ -35,6 +38,14 @@ test('12 个年级的每个学科都有可答题库，并兼容所有玩法',asy
   assert.equal(gradeSubjects[2].includes('word'),false);
   assert.equal(gradeSubjects[3].includes('word'),true);
   await assert.rejects(loadCurriculum(2,'word'),/学科/);
+});
+
+test('显式选单元时不混入其他单元，包括二年级数学闯关',async () => {
+  const {items,units} = await loadCurriculum(2,'math',1,'表内除法');
+  assert.deepEqual(units,['表内除法']);
+  assert.equal(items.length,81);
+  assert.ok(items.every(item => item.operation === '÷'));
+  await assert.rejects(loadCurriculum(2,'math',undefined,'不存在的单元'),/单元不存在/);
 });
 
 test('抽检后的消费情境、古诗、地理和法律题保留准确答案及解析',async () => {

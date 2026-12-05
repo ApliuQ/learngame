@@ -1,3 +1,5 @@
+import {unitPractice} from './unit-practice.js';
+
 export function bank(grade, subject, groups) {
   const items = [];
   const units = [];
@@ -29,5 +31,6 @@ export function bank(grade, subject, groups) {
   return {units,items};
 }
 export function defineGrade(grade, groups, extras = {}) {
-  return {...Object.fromEntries(Object.entries(groups).map(([subject,entries]) => [subject,bank(grade,subject,entries)])),...extras};
+  return {...Object.fromEntries(Object.entries(groups).map(([subject,entries]) =>
+    [subject,bank(grade,subject,entries.concat(unitPractice[grade]?.[subject] ?? []))])),...extras};
 }
