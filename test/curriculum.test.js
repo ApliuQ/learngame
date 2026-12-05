@@ -108,6 +108,7 @@ test('七年级的补编题库各有至少百题，覆盖本年级核心主题',
     ['chinese','文言词语积累','“学而时习之”中的“时”','按时'],
     ['civics','正确认识自我','同一件事收到同学和老师不同的意见','听取双方的看法，再结合事实判断'],
     ['japanese','平假名与片假名','か','カ'],
+    ['music','速度术语','渐慢','ritardando'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(7,subject);
@@ -118,10 +119,11 @@ test('七年级的补编题库各有至少百题，覆盖本年级核心主题',
   }
 });
 
-test('八年级补编地理与道德法治练习，各有至少百题',async () => {
+test('八年级补编地理、道德法治与俄语练习，各有至少百题',async () => {
   const samples = [
     ['geography','中国的疆域','辽东半岛与山东半岛所围隔出的内海','渤海'],
     ['civics','权利和义务','完成国家规定年限的学校教育','接受义务教育的义务'],
+    ['russian','运动与爱好','играть на гитаре','弹吉他'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(8,subject);
