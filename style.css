@@ -385,6 +385,8 @@ dialog::backdrop { background:#070923b8; }
 .timeline-panel small { display:block; margin-top:.12rem; color:var(--gold); }
 .timeline-order { display:grid; gap:.4rem; padding-inline-start:1.65rem; }
 .timeline-order li { padding:.45rem; border-inline-start:2px solid var(--gold); background:#222746; }
+.timeline-order .timeline-inversion { border-inline-start-color:#ffc2b6; background:#4b2938; }
+.timeline-order .timeline-verified { border-inline-start-color:#93eec5; background:#204742; }
 .timeline-moves { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.35rem; }
 .timeline-moves button { min-width:44px; min-height:44px; }
 .lever-panel { max-width:52rem; margin-inline:auto; }
@@ -419,6 +421,24 @@ dialog::backdrop { background:#070923b8; }
 .element-pairing [aria-pressed="true"] { outline:2px solid var(--gold); outline-offset:-2px; }
 .element-paired { display:grid; place-items:center start; color:#c5fae6; background:#204742; border-radius:.4rem; }
 .element-error { color:#ffc2b6; }
+.element-progress { color:var(--muted); }
+.element-empty { min-height:44px; border:1px dashed #515a7c; border-radius:.4rem; }
+.element-pairing .element-mismatch { color:#ffc2b6; border-color:#ffc2b6; background:#4b2938; }
+.element-latest { outline:2px solid #93eec5; outline-offset:-2px; }
+.timeline-verified, .element-latest { animation:archive-confirm .24s ease-out; }
+@keyframes archive-confirm { from { opacity:.55; } }
+@media (prefers-reduced-motion:reduce) { .timeline-verified, .element-latest { animation:none; } }
+.typing-panel { max-width:42rem; margin-inline:auto; }
+.typing-reference { padding:.75rem; background:#141a30; border-radius:.35rem; white-space:pre-wrap; overflow-wrap:anywhere; }
+.typing-reference, [data-typing-input] { font-family:monospace; font-size:1rem; }
+.typing-correct { color:#93eec5; }
+.typing-cursor { color:var(--gold); text-decoration:underline; }
+.typing-cursor.typing-error { color:#ffc2b6; }
+[data-typing-input] { width:100%; min-height:44px; }
+.typing-skill { color:var(--gold); }
+.typing-done { color:#93eec5; animation:typing-confirm .22s ease-out; }
+@keyframes typing-confirm { from { opacity:.55; transform:translateY(.16rem); } }
+@media (prefers-reduced-motion:reduce) { .typing-done { animation:none; } }
 .fighter { min-width:0; display:grid; gap:.5rem; padding:clamp(.4rem,1.6vw,1.3rem); background:#151c37; border:1px solid var(--hero); border-radius:18px; }
 .fighter-header { display:flex; gap:clamp(.4rem,1vw,1rem); align-items:center; }
 .fighter-header .hero-art { width:clamp(2.75rem,8vw,7rem); margin:0; flex:none; }

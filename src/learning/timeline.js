@@ -1,4 +1,5 @@
 import {learningSession} from './session.js';
+import {play} from '../audio.js';
 
 export const timelineLevels = {
   easy:{name:'入门 · 跨朝代',showYears:true,rounds:[
@@ -25,13 +26,13 @@ export const firstInversion = events => events.findIndex((event,i) => i > 0 && y
 export function mount(container,ui) {
   const {el,button,picker,getBest,recordBest,sendSupply,guardExit} = ui;
   const panel = learningSession(container,ui,() => reset('[data-timeline-title]'));
-  let level = 'easy', round, order, mistakes, checked, feedback, finished;
+  let level = 'easy', round, order, mistakes, inversion, checked, feedback, finished;
   guardExit(() => !finished && (round > 0 || mistakes > 0 || order.length > 0));
   function reset(focus) {
     round = 0; mistakes = 0; finished = false; clear(); draw(focus);
   }
   function clear() {
-    order = []; feedback = ''; checked = false;
+    order = []; feedback = ''; inversion = -1; checked = false;
   }
   function next() {
     if (++round < timelineLevels[level].rounds.length) {clear(); draw('[data-timeline-title]'); return;}
@@ -39,6 +40,7 @@ export function mount(container,ui) {
     const attempts = round + mistakes;
     const improved = recordBest(level,attempts);
     const supplied = !mistakes && sendSupply();
+    play('victory');
     panel.replaceChildren(el('h2',{'data-timeline-title':'',tabindex:-1},'史册归档完成'),
       el('p',{role:'status'},'完成 ' + round + ' 页史册，共校对 ' + attempts + ' 次。' +
         (improved ? ' 新纪录！' : '') + (supplied ? ' 已给星图远征送出补给。' : '')),
@@ -51,8 +53,9 @@ export function mount(container,ui) {
     const edit = (position,offset) => {
       const nextPosition = position + offset;
       [order[position],order[nextPosition]] = [order[nextPosition],order[position]];
-      feedback = '';
-      draw('[data-timeline-position="' + nextPosition + '"]');
+      feedback = ''; inversion = -1;
+      const moved = '[data-timeline-position="' + nextPosition + '"]';
+      draw(moved + ' button[data-timeline-move="' + offset + '"]:not(:disabled), ' + moved + ' button[data-timeline-return]');
     };
     const time = event => showYears || checked ? el('small',null,displayYear(event)) : null;
     panel.replaceChildren(
@@ -71,19 +74,21 @@ export function mount(container,ui) {
       el('h3',null,'时间轴 · 早 → 晚'),
       el('ol',{class:'timeline-order'},Array.from({length:events.length},(_,position) => {
         const i = order[position], event = events[i];
-        return el('li',{'data-timeline-position':position,tabindex:-1},
+        return el('li',{'data-timeline-position':position,tabindex:-1,
+          class:checked ? 'timeline-verified' : inversion > 0 && (position === inversion || position === inversion - 1) ? 'timeline-inversion' : null},
           el('div',null,event ? event[1] : '待收录',event ? time(event) : null),
           !event || checked ? null : el('div',{class:'timeline-moves'},
-            button('↑',() => edit(position,-1),{disabled:position === 0,'aria-label':'提前：' + event[1]}),
-            button('↓',() => edit(position,1),{disabled:position === order.length - 1,'aria-label':'推后：' + event[1]}),
-            button('退回',() => {order.splice(position,1); feedback = ''; draw(available(i));},
-              {'aria-label':'退回：' + event[1]})));
+            button('↑',() => edit(position,-1),{disabled:position === 0,'aria-label':'提前：' + event[1],'data-timeline-move':-1}),
+            button('↓',() => edit(position,1),{disabled:position === order.length - 1,'aria-label':'推后：' + event[1],'data-timeline-move':1}),
+            button('退回',() => {order.splice(position,1); feedback = ''; inversion = -1; draw(available(i));},
+              {'aria-label':'退回：' + event[1],'data-timeline-return':''})));
       })),
       el('p',{role:'status'},feedback || '已收录 ' + order.length + ' / ' + events.length + ' 条档案'),
       checked ? button(round + 1 === rounds.length ? '查看结算' : '下一页',next,{'data-timeline-next':'',class:'primary'}) :
         button('校对时间轴',() => {
-          const inversion = firstInversion(order.map(i => events[i]));
+          inversion = firstInversion(order.map(i => events[i]));
           checked = inversion === -1;
+          play(checked ? 'correct' : 'wrong');
           if (checked) feedback = '顺序正确，已公开各事件的年份。';
           else {
             mistakes++;

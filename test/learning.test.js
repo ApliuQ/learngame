@@ -18,6 +18,14 @@ import {displayYear,firstInversion,timelineLevels} from '../src/learning/timelin
 import {leverLevels,leverTorques} from '../src/learning/lever.js';
 import {spellMarks,spellingLevels} from '../src/learning/spelling.js';
 import {elementLevels,matchElement} from '../src/learning/elements.js';
+import {typingProgress} from '../src/learning/typing.js';
+
+test('抄录检查精确比较大小写、空格和标点，并定位第一个错误',() => {
+  assert.deepEqual(typingProgress('I ran.','I '),{prefix:2,error:false,done:false});
+  assert.deepEqual(typingProgress('I ran.','I ran?'),{prefix:5,error:true,done:false});
+  assert.deepEqual(typingProgress('I ran.','i ran.'),{prefix:0,error:true,done:false});
+  assert.deepEqual(typingProgress('I ran.','I ran.'),{prefix:6,error:false,done:true});
+});
 
 test('元素档案柜的原子序数与化学符号一一配对，区分大小写',() => {
   const all = Object.values(elementLevels).flatMap(({boards}) => boards.flat());
