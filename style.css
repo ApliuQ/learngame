@@ -411,6 +411,14 @@ dialog::backdrop { background:#070923b8; }
 .spell-keyboard > div { display:flex; justify-content:center; gap:.17rem; }
 .spell-keyboard button { flex:0 1 3rem; min-width:0; min-height:44px; padding-inline:.08rem; }
 .spell-keyboard > div:last-child button { flex-basis:6rem; }
+.elements-panel { max-width:45rem; margin-inline:auto; }
+.element-pairing { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+.element-pairing section { display:grid; align-content:start; gap:.3rem; }
+.element-pairing h3 { margin:.35rem 0; }
+.element-pairing button, .element-paired { min-height:44px; padding:.4rem; }
+.element-pairing [aria-pressed="true"] { outline:2px solid var(--gold); outline-offset:-2px; }
+.element-paired { display:grid; place-items:center start; color:#c5fae6; background:#204742; border-radius:.4rem; }
+.element-error { color:#ffc2b6; }
 .fighter { min-width:0; display:grid; gap:.5rem; padding:clamp(.4rem,1.6vw,1.3rem); background:#151c37; border:1px solid var(--hero); border-radius:18px; }
 .fighter-header { display:flex; gap:clamp(.4rem,1vw,1rem); align-items:center; }
 .fighter-header .hero-art { width:clamp(2.75rem,8vw,7rem); margin:0; flex:none; }

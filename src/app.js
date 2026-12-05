@@ -26,6 +26,7 @@ const learningGames = {
   timeline:{name:'时序档案馆',rule:'考证历史事件的先后，修复时间轴',style:'timeline-panel',load:() => import('./learning/timeline.js')},
   lever:{name:'支点实验室',rule:'移动砝码，让杠杆平衡',style:'lever-panel',load:() => import('./learning/lever.js')},
   spelling:{name:'单词拼写塔',rule:'根据中文线索和字母反馈拼出英语单词',style:'spell-panel',load:() => import('./learning/spelling.js')},
+  elements:{name:'元素档案柜',rule:'把化学符号归入正确的元素档案',style:'elements-panel',load:() => import('./learning/elements.js')},
 };
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];

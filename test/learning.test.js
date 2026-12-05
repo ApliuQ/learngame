@@ -17,6 +17,20 @@ import {practiceClock} from '../src/learning/session.js';
 import {displayYear,firstInversion,timelineLevels} from '../src/learning/timeline.js';
 import {leverLevels,leverTorques} from '../src/learning/lever.js';
 import {spellMarks,spellingLevels} from '../src/learning/spelling.js';
+import {elementLevels,matchElement} from '../src/learning/elements.js';
+
+test('元素档案柜的原子序数与化学符号一一配对，区分大小写',() => {
+  const all = Object.values(elementLevels).flatMap(({boards}) => boards.flat());
+  assert.equal(new Set(all.map(([number]) => number)).size,all.length);
+  assert.equal(new Set(all.map(([,symbol]) => symbol)).size,all.length);
+  for (const {boards} of Object.values(elementLevels)) for (const board of boards) {
+    for (const [number,symbol] of board) {
+      assert.ok(matchElement(number,symbol,board));
+      assert.equal(matchElement(number,symbol.toLowerCase(),board),false);
+      assert.equal(matchElement(number,board.find(([other]) => other !== number)[1],board),false);
+    }
+  }
+});
 
 test('拼写塔先标记准确位置，重复字母只能使用一次',() => {
   assert.deepEqual(spellMarks('apple','ppppp'),['miss','exact','exact','miss','miss']);

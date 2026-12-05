@@ -21,6 +21,7 @@ const geographyOnly = only === 'geography';
 const timelineOnly = only === 'timeline';
 const leverOnly = only === 'lever';
 const spellingOnly = only === 'spelling';
+const elementsOnly = only === 'elements';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
@@ -28,7 +29,7 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -1121,6 +1122,46 @@ async function checkSpelling(name,cdp) {
   console.log(name + ' · spelling：三档通关、重复字母反馈、退格、暂停、重开和刷新存档正常');
 }
 
+async function checkElements(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const number = value => '[data-element-number="' + value + '"]';
+  const symbol = value => '[data-element-symbol="' + value + '"]';
+  const status = () => document.querySelector('.elements-panel .learning-session-body [role="status"]')?.textContent;
+  await send('Page.navigate',{url:origin + '/?elements#learning?play=elements'});
+  await wait(() => document.querySelector('[data-elements-title]'));
+  await use(number(1),method);
+  await checkPracticeSession(cdp,use,method,status,'已归位 0 / 4，请选择元素。',name);
+  for (const [id,boards] of Object.entries({
+    easy:[{1:'H',6:'C',7:'N',8:'O'},{9:'F',15:'P',16:'S',17:'Cl'}],
+    medium:[{11:'Na',12:'Mg',13:'Al',19:'K'},{20:'Ca',26:'Fe',29:'Cu',30:'Zn'}],
+    hard:[{2:'He',5:'B',10:'Ne',14:'Si',18:'Ar'},{24:'Cr',25:'Mn',28:'Ni',47:'Ag',53:'I'}],
+  })) {
+    await level(id);
+    for (const [index,board] of boards.entries()) {
+      for (const [atomicNumber,label] of Object.entries(board)) {
+        await use(number(atomicNumber),method);
+        if (id === 'easy' && label === 'H') {
+          await use(symbol('O'),method);
+          assert.equal(await evaluate(status),'氢不是 O，请再试。');
+        }
+        await use(symbol(label),method);
+        assert.match(await evaluate(status),new RegExp('的符号是 ' + label + '。'));
+        if (id === 'medium' && index === 0 && label === 'Na') await capturePracticePage(cdp,'elements',name);
+      }
+      await use('[data-elements-next]',method);
+    }
+    assert.match(await evaluate(status),new RegExp('共试配 ' + ({easy:9,medium:8,hard:10})[id] + ' 次'));
+    await checkPracticeReturn(cdp,use,method,'elements');
+  }
+  await evaluate(() => {window.beforeElementsReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeElementsReload &&
+    document.querySelector('.elements-panel .game-best')?.textContent),/试配 9 次/);
+  console.log(name + ' · elements：三档通关、错配反馈、暂停、重开和刷新存档正常');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -1734,6 +1775,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'spelling';
       await checkSpelling(name,cdp);
     }
+    if (!only || elementsOnly) {
+      mode = 'elements';
+      await checkElements(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -1767,6 +1812,7 @@ try {
   if (!only || timelineOnly) console.log('Chrome：时序档案馆覆盖 ' + selected.length + ' 种尺寸');
   if (!only || leverOnly) console.log('Chrome：支点实验室覆盖 ' + selected.length + ' 种尺寸');
   if (!only || spellingOnly) console.log('Chrome：单词拼写塔覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || elementsOnly) console.log('Chrome：元素档案柜覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }
