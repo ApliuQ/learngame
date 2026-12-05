@@ -9,7 +9,7 @@ import {activeOutfit,equipOutfit} from '../src/learning/atlas-outfit.js';
 import {robotLevels,runRobot} from '../src/learning/robot.js';
 import {chapterOpen,chapters,claimMission,clearChapter,logMission,missionFor} from '../src/learning/atlas-campaign.js';
 import {circuitLevels,initialCircuit,readCircuit} from '../src/learning/circuit.js';
-import {checkChange,denominations,marketLevels,totalChange} from '../src/learning/market.js';
+import {checkChange,denominations,marketLevels,minimumPieces,totalChange} from '../src/learning/market.js';
 import {clues,matches,nonogramLevels,runs} from '../src/learning/nonogram.js';
 import {clockLevels,dialValue,hourAngle,shiftTime,targetTime} from '../src/learning/clock.js';
 import {coordinates,destination,geoLevels,latLabel,lonLabel} from '../src/learning/geography.js';
@@ -94,6 +94,12 @@ test('零钱小铺每单都有库存内的找零方案，不足、超额和超�
   assert.equal(checkChange(order,[0,0,1,1,0,0,0]),'over');
   assert.equal(checkChange(order,[0,0,2,0,0,0,0]),'stock');
   assert.equal(totalChange([0,0,0,1,1,1,1]),180);
+});
+
+test('最少张枚数考虑库存，且不能复用同一枚零钱',() => {
+  assert.deepEqual(marketLevels.medium.orders.map(minimumPieces),[2,5,4]);
+  assert.deepEqual(marketLevels.hard.orders.map(minimumPieces),[4,3,3]);
+  assert.equal(minimumPieces({paid:40,price:0,stock:[0,0,0,0,0,1,1]}),Infinity);
 });
 
 test('电路必须经双向对接的导线和灯泡返回电池，断开的开关阻止导通',() => {

@@ -114,7 +114,7 @@ small,.muted { color:var(--muted); }
 .market-receipt { border-radius:.6rem; padding:.8rem; background:#ffedcf; color:#513927; }
 .market-receipt h2 { margin-block:.3rem; }
 .market-receipt .eyebrow { color:#734931; }
-.market-total { font-weight:800; color:#ffe093; }
+.market-total { display:flex; flex-wrap:wrap; gap:.4rem 1rem; margin-block:.7rem; font-weight:800; color:#ffe093; }
 .market-tray { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:.45rem; }
 .market-denomination { display:grid; gap:.25rem; padding:.55rem; border-radius:.5rem; background:#2b3b57; }
 .market-controls { display:flex; gap:.3rem; }
@@ -149,6 +149,8 @@ small,.muted { color:var(--muted); }
 .clock-adjust strong { min-width:5ch; text-align:center; align-self:center; font-variant-numeric:tabular-nums; }
 .geo-panel { max-width:52rem; margin:auto; }
 .geo-panel .learning-session-body > :is(p,.field) { margin-block:.65rem; }
+.geo-directions { color:#baddeb; font-size:.9rem; }
+.geo-directions span { display:block; }
 .geo-grid { width:min(100%,35rem); table-layout:fixed; border-spacing:0; margin:.75rem 0; background:#132a40; border-radius:.5rem; }
 .geo-grid :is(td,th) { padding:0; }
 .geo-grid th { color:#baddeb; font-size:clamp(.63rem,2.4vw,.9rem); white-space:nowrap; }

@@ -8,12 +8,12 @@ export const marketLevels = {
     order('彩色铅笔',600,1000,[0,0,2,4]),
     order('图画本',1300,2000,[0,1,1,3]),
   ]},
-  medium:{name:'进阶 · 元角换算',orders:[
+  medium:{name:'进阶 · 元角换算',fewest:true,orders:[
     order('书签',350,500,[0,0,0,1,2,2,2]),
     order('植物种子',620,1000,[0,0,1,2,1,2,2]),
     order('练习册',1180,2000,[0,1,1,2,1,2,2]),
   ]},
-  hard:{name:'挑战 · 零钱有限',orders:[
+  hard:{name:'挑战 · 最少张／枚',fewest:true,orders:[
     order('手工纸',560,1000,[0,0,2,3,1,2,0]),
     order('水彩笔',1280,2000,[0,1,3,1,1,1,1]),
     order('地球仪',2430,3000,[0,1,2,1,1,2,0]),
@@ -31,6 +31,20 @@ export function checkChange(order,pieces) {
   if (change < target) return 'short';
   if (change > target) return 'over';
   return 'exact';
+}
+
+export function minimumPieces({paid,price,stock}) {
+  const target = paid - price;
+  const counts = Array(target + 1).fill(Infinity);
+  counts[0] = 0;
+  for (const [i,value] of denominations.entries()) {
+    for (let copy = 0; copy < (stock[i] ?? 0); copy++) {
+      for (let amount = target; amount >= value; amount--) {
+        counts[amount] = Math.min(counts[amount],counts[amount - value] + 1);
+      }
+    }
+  }
+  return counts[target];
 }
 
 export function mount(container,ui) {
@@ -54,9 +68,13 @@ export function mount(container,ui) {
   function submit(order) {
     const actual = totalChange(pieces), due = order.paid - order.price;
     const result = checkChange(order,pieces);
-    if (result === 'exact') {
+    const count = pieces.reduce((total,quantity) => total + quantity,0);
+    if (result === 'exact' && marketLevels[level].fewest && count > minimumPieces(order)) {
+      mistakes++;
+      message = '金额正确，但用了 ' + count + ' 张／枚。试试拿大面额替换几张小面额。';
+    } else if (result === 'exact') {
       receipt = true;
-      counted += pieces.reduce((total,count) => total + count,0);
+      counted += count;
       message = money(order.paid) + ' − ' + money(order.price) + ' = ' + money(due) + '，找零正确！';
     } else {
       mistakes++;
@@ -78,9 +96,11 @@ export function mount(container,ui) {
     panel.querySelector('[data-market-heading]').focus();
   }
   function draw(target) {
-    const {orders} = marketLevels[level], order = orders[index], best = getBest(level);
+    const {orders,fewest} = marketLevels[level], order = orders[index], best = getBest(level);
+    const actual = totalChange(pieces), due = order.paid - order.price;
     panel.replaceChildren(
-      el('p',null,'根据标价和实收金额，从钱箱挑选零钱。触控或用 Tab 与空格选取；每单一次找对才会记录成绩。'),
+      el('p',null,'根据标价和实收金额，从钱箱挑选零钱。触控或用 Tab 与空格选取；每单一次找对才会记录成绩。' +
+        (fewest ? ' 挑战：每单还要使用尽可能少的零钱。' : '')),
       picker('难度',Object.entries(marketLevels).map(([id,{name}]) => [id,name]),level,value => {
         level = value; start('select');
       }),
@@ -89,7 +109,10 @@ export function mount(container,ui) {
         el('p',{class:'eyebrow'},'第 ' + (index + 1) + ' / ' + orders.length + ' 单'),
         el('h2',{'data-market-heading':'',tabindex:-1},order.name),
         el('p',null,'商品标价 ' + money(order.price) + ' · 顾客实付 ' + money(order.paid))),
-      el('p',{class:'market-total','aria-live':'polite'},'已选找零：' + money(totalChange(pieces))),
+      el('div',{class:'market-total','aria-live':'polite'},
+        el('span',null,'应找：' + money(due)),
+        el('span',{'data-market-actual':''},'已给：' + money(actual)),
+        el('span',null,(actual > due ? '多给：' : '还差：') + money(Math.abs(due - actual)))),
       el('div',{class:'market-tray','aria-label':'钱箱'},denominations.map((cents,i) => !order.stock[i] ? null :
         el('div',{class:'market-denomination'},
           el('strong',null,label(cents)),el('small',null,'已选 ' + pieces[i] + ' / ' + order.stock[i]),

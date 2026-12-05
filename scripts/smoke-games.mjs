@@ -684,7 +684,8 @@ async function checkMarket(name,cdp) {
   await use('[data-market-add="3"]',method);
   await use('[data-market-check]',method);
   assert.match(await evaluate(() => document.querySelector('.market-message').textContent),/找少了.*实付减去标价/);
-  await checkPracticeSession(cdp,use,method,() => document.querySelector('.market-total').textContent,'已选找零：0.00 元',name);
+  assert.match(await evaluate(() => document.querySelector('.market-total').textContent),/应找：2\.00 元.*已给：1\.00 元.*还差：1\.00 元/);
+  await checkPracticeSession(cdp,use,method,() => document.querySelector('[data-market-actual]').textContent,'已给：0.00 元',name);
   const point = await evaluate(() => {
     const node = document.querySelector('[data-market-add="2"]');
     node.scrollIntoView({block:'center'});
@@ -723,6 +724,11 @@ async function checkMarket(name,cdp) {
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeMarketReload && document.querySelector('.market-panel .game-best')?.textContent),/最佳：6 张／枚/);
   const solved = {medium:[[3,4],[2,3,4,5,6],[1,2,3,5]],hard:[[2,2,5,5],[1,2,5],[1,4,5]]};
+  await level('hard');
+  for (const i of [2,3,3,5,5]) await use('[data-market-add="' + i + '"]',method);
+  await use('[data-market-check]',method);
+  assert.match(await evaluate(() => document.querySelector('.market-message').textContent),/金额正确，但用了 5 张／枚/);
+  assert.equal(await evaluate(() => Boolean(document.querySelector('[data-market-next]'))),false);
   for (const [id,orders] of Object.entries(solved)) {
     await level(id);
     for (const order of orders) {
@@ -954,6 +960,13 @@ async function checkGeography(name,cdp) {
   assert.match(await wait(() => !window.beforeGeoReload && document.querySelector('.geo-panel .game-best')?.textContent),/最佳：核对 3 次/);
   for (const [id,targets] of Object.entries({medium:['30,30','60,-60','-30,0'],hard:['40,60','-40,-60','0,80']})) {
     await level(id);
+    const step = id === 'medium' ? 30 : 20;
+    assert.match(await evaluate(() => document.querySelector('.geo-directions').textContent),
+      new RegExp('纬度 \\+' + step + '°.*纬度 −' + step + '°.*经度 −' + step + '°.*经度 \\+' + step + '°'));
+    const start = '.geo-start';
+    assert.equal(await evaluate(selector => document.querySelector(selector).textContent,start),'起');
+    await use(start,method);
+    assert.equal(await evaluate(selector => document.querySelector(selector).textContent,start),'起◆');
     for (const target of targets) {
       await use('[data-coordinate="' + target + '"]',method);
       await use('[data-geo-check]',method);
