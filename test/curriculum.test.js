@@ -414,6 +414,17 @@ test('高一语文有至少百题，涵盖古文与整本书阅读',async () => 
     '选最能概括例子所体现的概念：社会关系像水面波纹，以个人为中心逐层推开')?.answer,'差序格局');
 });
 
+test('高一思想政治有至少百题，涵盖必修各册知识点',async () => {
+  const {items,units} = await loadCurriculum(10,'politics');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  for (const topic of ['中国特色社会主义的发展','个人收入分配与社会保障','全面依法治国','探索认识的奥秘']) {
+    assert.ok(units.includes(topic),topic);
+  }
+  assert.equal(items.find(item => item.topic === '全面依法治国' && item.prompt ===
+    '选材料主要体现的法治要求：市场监管部门按法定权限和程序处理违法经营行为')?.answer,'严格执法');
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
