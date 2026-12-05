@@ -122,6 +122,15 @@ test('四年级语文有至少百题，覆盖转述与习作等教材主题',asy
     '班长说，今天的值日改到午饭后。');
 });
 
+test('四年级道德与法治有至少百题，覆盖班集体和自我保护等主题',async () => {
+  const {items,units} = await loadCurriculum(4,'civics');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('自我保护，免受伤害'));
+  assert.equal(items.find(item => item.topic === '选举班委会' && item.prompt ===
+    '选能解决这一选举问题的办法：开票后有同学担心票数被算错')?.answer,
+    '按公开约定当场唱票并复核票数');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
