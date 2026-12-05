@@ -12,7 +12,8 @@ const learningOnly = only === '24';
 const pizzaOnly = only === 'pizza';
 const atlasOnly = only === 'atlas';
 const robotOnly = only === 'robot';
-const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly ? [] : only ? only.split(',') : Object.keys(games);
+const circuitOnly = only === 'circuit';
+const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -342,6 +343,41 @@ async function checkRobot(name,cdp) {
   console.log(name + ' · robot：触控、键盘、指令回看、结算和重载存档正常');
 }
 
+async function checkCircuit(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?circuit-regression#learning?play=circuit'});
+  await wait(() => document.querySelector('.circuit-grid'));
+  const status = () => document.querySelector('.circuit-panel [role="status"]')?.textContent;
+  const test = () => evaluate(() => document.querySelector('[data-circuit-test]').click());
+  await test();
+  assert.match(await evaluate(status),/回路不通/);
+  const point = await evaluate(() => {
+    const node = document.querySelector('[data-circuit-tile="1"]');
+    node.scrollIntoView({block:'center'});
+    const {x,y,width,height} = node.getBoundingClientRect();
+    return {x:x + width / 2,y:y + height / 2};
+  });
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait(() => document.querySelector('.circuit-panel .game-best')?.textContent.startsWith('操作 1 步'));
+  await evaluate(() => document.querySelector('[data-circuit-tile="5"]').focus());
+  for (let i = 0; i < 3; i++) {
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space'});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space'});
+  }
+  await test();
+  assert.match(await evaluate(status),/灯亮了！共 4 步.*新纪录.*补给/);
+  assert.equal(await evaluate(() => document.querySelectorAll('.circuit-tile.powered').length),6);
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await evaluate(() => window.scrollTo(0,0));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'circuit-' + name + '.png'),Buffer.from(data,'base64'));
+  await evaluate(() => { window.beforeCircuitReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeCircuitReload && document.querySelector('.circuit-panel .game-best')?.textContent),/最佳：4 步/);
+  console.log(name + ' · circuit：触控、键盘、断路提示、点灯结算与重载正常');
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -463,6 +499,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'robot';
       await checkRobot(name,cdp);
     }
+    if (!only || circuitOnly) {
+      mode = 'circuit';
+      await checkCircuit(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -487,6 +527,7 @@ try {
   if (!only || pizzaOnly) console.log('Chrome：分数披萨覆盖 ' + selected.length + ' 种尺寸');
   if (!only || atlasOnly) console.log('Chrome：星图远征覆盖 ' + selected.length + ' 种尺寸');
   if (!only || robotOnly) console.log('Chrome：积木机器人覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || circuitOnly) console.log('Chrome：电路工坊覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }

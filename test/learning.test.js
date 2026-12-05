@@ -8,6 +8,21 @@ import {gradeSubjects,loadCurriculum} from '../src/curriculum.js';
 import {activeOutfit,equipOutfit} from '../src/learning/atlas-outfit.js';
 import {robotLevels,runRobot} from '../src/learning/robot.js';
 import {chapterOpen,chapters,claimMission,clearChapter,logMission,missionFor} from '../src/learning/atlas-campaign.js';
+import {circuitLevels,initialCircuit,readCircuit} from '../src/learning/circuit.js';
+
+test('电路必须经双向对接的导线和灯泡返回电池，断开的开关阻止导通',() => {
+  for (const [id,{board}] of Object.entries(circuitLevels)) {
+    const start = initialCircuit(board);
+    const solution = start.map(() => 0);
+    assert.equal(readCircuit(board,start,true).lit,false,id);
+    const {lit,active} = readCircuit(board,solution,true);
+    assert.equal(lit,true,id);
+    assert.equal(active.size,board.flat().filter(tile => tile && (id !== 'hard' || tile !== board[1][2])).length);
+    assert.equal(readCircuit(board,solution,false).lit,id === 'easy');
+  }
+  const {board} = circuitLevels.easy;
+  assert.equal(readCircuit(board.map(row => [...row]).map((row,i) => i === 1 ? [row[0],null,row[2]] : row),[0,0,0,0,0,0],true).lit,false);
+});
 
 test('星环纪事从已点亮的信标开启，首次击败守卫解锁下一章，委托每天可领一次',async () => {
   const day = '2026-12-5', nextDay = '2026-12-6';
