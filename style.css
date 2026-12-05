@@ -82,6 +82,14 @@ small,.muted { color:var(--muted); }
 .atlas-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; margin:.7rem 0; }
 .atlas-options button { min-height:3rem; overflow-wrap:anywhere; }
 .atlas-feedback small { display:block; margin-top:.35rem; }
+.robot-panel { max-width:52rem; margin:auto; }
+.robot-panel > :is(p,.field) { margin-block:.7rem; }
+.robot-grid { display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr)); gap:.2rem; max-width:27rem; padding:.4rem; background:#11172e; border-radius:.6rem; }
+.robot-cell { display:grid; place-items:center; aspect-ratio:1; border-radius:.3rem; background:#374969; color:#fff0ae; font-size:clamp(1rem,4vw,2rem); font-weight:900; }
+.robot-wall { background:repeating-linear-gradient(135deg,#1d2843 0 8px,#25304c 8px 16px); }
+.robot-trail { background:#315e77; }
+.robot-goal { background:#3b6351; }
+.robot-program { display:flex; flex-wrap:wrap; padding:0; list-style:none; gap:.4rem; }
 .badges { padding-inline-start:1.3rem; }
 .guide-steps { padding-inline-start:1.4rem; }
 .guide-steps li + li { margin-top:.65rem; }

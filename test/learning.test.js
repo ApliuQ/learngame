@@ -6,6 +6,19 @@ import {pizzaLevels,requiredSlices} from '../src/learning/fraction-pizza.js';
 import {buildFacility,claimSupplies,createAtlas,Expedition,litSubjects,pendingSupplies,rank,recordExpedition,regions} from '../src/learning/atlas.js';
 import {gradeSubjects,loadCurriculum} from '../src/curriculum.js';
 import {activeOutfit,equipOutfit} from '../src/learning/atlas-outfit.js';
+import {robotLevels,runRobot} from '../src/learning/robot.js';
+
+test('积木机器人按顺序运行，转向不移动，重复前进仍检查每格',() => {
+  const f = 'forward', l = 'left', r = 'right', twice = 'repeat';
+  assert.equal(runRobot(robotLevels.easy,[f,f,f,f]).status,'success');
+  const medium = runRobot(robotLevels.medium,[f,f,r,f,f,l,f,f]);
+  assert.equal(medium.status,'success');
+  assert.deepEqual(medium.steps.slice(2,4),[{x:3,y:1,facing:1},{x:3,y:1,facing:2}]);
+  assert.equal(runRobot(robotLevels.hard,[twice,f,r,twice,l,twice,r,f]).status,'success');
+  assert.equal(runRobot(robotLevels.hard,[twice,twice]).status,'wall');
+  assert.equal(runRobot(robotLevels.easy,[twice]).status,'invalid');
+  assert.equal(runRobot(robotLevels.easy,[f]).status,'short');
+});
 
 test('24 点难度与题库匹配，包括必须经过分数的题',() => {
   for (const [level,{puzzles}] of Object.entries(twentyFourLevels)) {
