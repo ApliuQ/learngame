@@ -513,6 +513,20 @@ test('高二历史和地理各有至少百题，包含史料推断和自然地�
   }
 });
 
+test('高二语文和思想政治各有至少百题，覆盖选修课文和国际组织',async () => {
+  const samples = [
+    ['chinese','记述与见证','选与所给内容线索相符的篇目：鲁迅回忆柔石等左翼作家遇害','《为了忘却的记念》'],
+    ['politics','国际组织','选与职能线索相符的国际组织：对全球公共卫生风险开展监测并提供技术指导','世界卫生组织'],
+  ];
+  for (const [subject,topic,prompt,answer] of samples) {
+    const {items,units} = await loadCurriculum(11,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
