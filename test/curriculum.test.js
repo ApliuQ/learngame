@@ -620,6 +620,19 @@ test('高三生物和通用技术各有至少百题，涵盖食品发酵和电�
   }
 });
 
+test('高三美术和艺术涵盖影像创作与舞台排演，各有至少百题',async () => {
+  for (const [subject,topic,answer] of [
+    ['art','镜头的衔接','动作匹配'],
+    ['arts','戏剧表演','比较潜台词'],
+  ]) {
+    const {items,units} = await loadCurriculum(12,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.ok(items.some(item => item.topic === topic && item.answer === answer));
+  }
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
