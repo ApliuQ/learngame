@@ -148,6 +148,49 @@ test('棋盘答对才掷骰，最后一步不会越过终点',() => {
   assert.equal(engine.summary().players[0].progress,15);
 });
 
+test('气球爆破连续答对三次得双倍分，错答后重新累计，在局时结束时结算',() => {
+  const engine = game('balloon');
+  for (let i = 0; i < 3; i++) play(engine,0,200 + i);
+  play(engine,0,210,false);
+  play(engine,0,220);
+  assert.equal(engine.state[0].progress,5);
+  assert.equal(engine.tick(30100)[0].type,'timeup');
+  assert.equal(engine.summary().winner,0);
+});
+
+test('贪吃蛇答错缩短而不掉头，长到七节就获胜',() => {
+  const engine = game('snake');
+  play(engine,0,200);
+  play(engine,0,201,false);
+  assert.equal(engine.state[0].head,1);
+  assert.equal(engine.state[0].progress,0);
+  for (let i = 0; i < 6; i++) play(engine,0,300 + i);
+  assert.equal(engine.summary().winner,0);
+});
+
+test('跑酷连击可以冲刺，错题不倒退到已到达的检查点之前',() => {
+  const engine = game('runner');
+  for (let i = 0; i < 3; i++) play(engine,0,200 + i);
+  assert.equal(engine.state[0].progress,4);
+  play(engine,0,203,false);
+  assert.equal(engine.state[0].progress,4);
+  for (let i = 0; i < 6; i++) play(engine,0,300 + i);
+  assert.equal(engine.summary().winner,0);
+});
+
+test('塔防答对造塔，挡过五波获胜；错题先消耗塔再损坏城墙',() => {
+  const engine = game('defense');
+  play(engine,0,200);
+  play(engine,0,201,false);
+  assert.equal(engine.state[0].towers,0);
+  assert.equal(engine.state[0].lives,3);
+  play(engine,0,202,false);
+  assert.equal(engine.state[0].lives,2);
+  for (let i = 0; i < 9; i++) play(engine,0,300 + i);
+  assert.equal(engine.summary().players[0].progress,5);
+  assert.equal(engine.summary().winner,0);
+});
+
 test('小游戏按自定义局时或题量结算，使用玩法成绩而非生命值',() => {
   const timed = new SideGame(words,{roundSeconds:20,feedbackMs:0},null,'blitz');
   timed.start(0);

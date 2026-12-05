@@ -14,10 +14,15 @@ export const games = {
   blitz:{name:'限时快问快答',icon:'⚡',rule:'在局时内每答对一题得一分（默认 30 秒）'},
   match:{name:'答题连连看',icon:'🧩',rule:'为高亮题目找到配对的答案，消除两组卡片获胜'},
   board:{name:'大富翁棋盘',icon:'🎲',rule:'先答对再掷骰，按点数前进，先到终点获胜'},
+  balloon:{name:'气球爆破',icon:'🎈',rule:'限时点爆正确气球；连续答对三次起，每次爆破加倍得分'},
+  snake:{name:'答题贪吃蛇',icon:'🐍',rule:'选择正确食物，让蛇长到七节；吃错会缩短一节'},
+  runner:{name:'跑酷闯关',icon:'🏃',rule:'答对跨越障碍，连对可冲刺；撞上障碍会退后一格'},
+  defense:{name:'答题塔防',icon:'🏰',rule:'答对造塔抵御入侵；答错时敌人消耗塔或城墙，挡过五波获胜'},
 };
 export const warmupRules = {timePerQuestion:0,questionLimit:5,roundSeconds:20,speakInBattle:false};
 
 export const mazeRoute = [[0,0],[1,0],[1,1],[2,1],[3,1],[3,2],[2,2],[2,3],[3,3]];
+export const snakeRoute = [0,1,2,3,7,11,15,14,13,12,8,4];
 export const boardRoute = [[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[4,2],[4,3],[4,4],
   [3,4],[2,4],[1,4],[0,4],[0,3],[0,2],[0,1]];
 const mazeDirections = [
@@ -46,11 +51,14 @@ export class SideGame extends Battle {
     super(words,{...config,mathFormat:'choice',shields:0},bot,rng);
     this.mode = mode;
     this.target = {jump:12,dig:3,tug:5,race:100,shoot:6,maze:mazeRoute.length - 1,stack:8,fish:5,
-      match:2,board:boardRoute.length - 1}[mode] ?? 0;
-    this.duration = (mode === 'mole' || mode === 'blitz') ?
-      (this.config.roundSeconds || (mode === 'mole' ? 45 : 30)) * 1000 : 0;
+      match:2,board:boardRoute.length - 1,snake:6,runner:12,defense:5}[mode] ?? 0;
+    const seconds = {mole:45,blitz:30,balloon:30}[mode];
+    this.duration = seconds ? (this.config.roundSeconds || seconds) * 1000 : 0;
     const gems = mode === 'dig' ? new Set(shuffle(12,rng).slice(0,3)) : new Set();
     this.state = [0,1].map(() => ({progress:0,lives:3,opened:[],order:mode === 'dig' ? shuffle(12,rng) : []}));
+    if (mode === 'snake') for (const state of this.state) state.head = 0;
+    if (mode === 'runner') for (const state of this.state) state.checkpoint = 0;
+    if (mode === 'defense') for (const state of this.state) Object.assign(state,{towers:0,clears:0});
     this.gems = gems;
     this.pull = 0;
   }
@@ -110,12 +118,36 @@ export class SideGame extends Battle {
       state.roll = 1 + Math.floor(this.rng() * 6);
       state.progress = Math.min(this.target,state.progress + state.roll);
     }
+    if (this.mode === 'balloon') state.progress += combo >= 3 ? 2 : 1;
+    if (this.mode === 'snake') {
+      state.head = (state.head + 1) % snakeRoute.length;
+      state.progress++;
+    }
+    if (this.mode === 'runner') {
+      state.progress = Math.min(this.target,state.progress + (combo >= 3 ? 2 : 1));
+      state.checkpoint = Math.floor(state.progress / 4) * 4;
+    }
+    if (this.mode === 'defense') {
+      state.towers++;
+      if (++state.clears === 2) {
+        state.clears = 0;
+        state.towers--;
+        state.progress++;
+      }
+    }
     if (['mole','blitz','shoot','maze','stack','fish'].includes(this.mode)) state.progress++;
     if (this.target && state.progress >= this.target) this.finish(side);
     return {type:'correct',side};
   }
   onMiss(side,timeout) {
-    if (this.mode === 'jump' && --this.state[side].lives === 0) this.finish(1 - side);
+    const state = this.state[side];
+    if (this.mode === 'jump' && --state.lives === 0) this.finish(1 - side);
+    if (this.mode === 'snake') state.progress = Math.max(0,state.progress - 1);
+    if (this.mode === 'runner') state.progress = Math.max(state.checkpoint,state.progress - 1);
+    if (this.mode === 'defense') {
+      if (state.towers > 0) state.towers--;
+      else if (--state.lives === 0) this.finish(1 - side);
+    }
     return {type:timeout ? 'timeout' : 'wrong',side};
   }
   super() {}

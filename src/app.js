@@ -5,7 +5,7 @@ import {allLists, badges, dayKey, deleteList, exportLists, getBestScores, getPro
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, explainQuestion, mathFormats, practiceItems, practiceSummary, questionKey, usesNumbers} from './practice.js';
 import {subjectNames} from './subjects.js';
-import {boardRoute, games, SideGame, mazeChoices, mazeRoute, warmupRules} from './games.js';
+import {boardRoute, games, SideGame, mazeChoices, mazeRoute, snakeRoute, warmupRules} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
 
 const app = document.getElementById('app');
@@ -220,7 +220,7 @@ function home(screen) {
     const best = getBestScores(saveKey());
     const book = getWrongBook(saveKey());
     const bookTitle = customWords() ? '错词本' : '错题本';
-    const date = dayKey(), dailyGames = ['blitz','fish','jump','match','board','stack','shoot'];
+    const date = dayKey(), dailyGames = ['blitz','fish','jump','match','board','stack','shoot','balloon','snake','runner','defense'];
     const day = Math.floor(Date.UTC(...date.split('-').map((part,i) => Number(part) - Number(i === 1))) / 86400000);
     const dailyGame = dailyGames[(day % dailyGames.length + dailyGames.length) % dailyGames.length];
     return [el('h2',null,'选择玩法'),
@@ -622,7 +622,7 @@ function lists(screen) {
 
 function gameBoard(match,engine) {
   const mode = match.game;
-  const totals = {shoot:'击落',maze:'路口',stack:'层',fish:'条鱼',match:'组',board:'格'};
+  const totals = {shoot:'击落',maze:'路口',stack:'层',fish:'条鱼',match:'组',board:'格',runner:'格',defense:'波'};
   const board = el('section',{class:mode === 'board' ? 'game-board' : 'game-board game-' + mode,'aria-label':games[mode].name});
   const clock = el('strong',{class:'game-clock'});
   const scenes = engine.state.map((state,i) => {
@@ -630,7 +630,9 @@ function gameBoard(match,engine) {
     const field = el('div',{class:mode === 'board' ? 'game-field board-track' : 'game-field','aria-hidden':true});
     const cells = mode === 'dig' ? Array.from({length:12},() => el('span',null,'？')) :
       mode === 'jump' ? Array.from({length:13},() => el('span',null,'▰')) :
-      mode === 'maze' ? Array.from({length:16},() => el('span')) :
+      mode === 'maze' || mode === 'snake' ? Array.from({length:16},() => el('span')) :
+      mode === 'runner' ? Array.from({length:engine.target + 1},(_,i) => el('span',null,i === engine.target ? '旗' :
+        i === 0 ? '始' : i % 4 === 0 ? '★' : '▴')) :
       mode === 'board' ? boardRoute.map(([x,y],i) => el('span',{
         style:'grid-column:' + (x + 1) + ';grid-row:' + (y + 1),
       },i === 0 ? '始' : i === engine.target ? '终' : i)) :
@@ -651,12 +653,26 @@ function gameBoard(match,engine) {
     if (mode === 'tug') rope.style.setProperty('--pull',(engine.pull * 8) + '%');
     for (const [i,{state,detail,cells,marker}] of scenes.entries()) {
       const {progress,lives,opened} = state;
-      detail.textContent = mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' :
+      detail.textContent = mode === 'snake' ? (progress + 1) + ' / ' + (engine.target + 1) + ' 节' :
+        mode === 'defense' ? progress + ' / ' + engine.target + ' 波 · 防御塔 ' + state.towers + ' · 城墙 ' + lives :
+        mode === 'balloon' ? progress + ' 分' + (engine.players[i].combo >= 3 ? ' · 双倍连击' : '') :
+        mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' :
         mode === 'race' ? progress + '%' : mode === 'dig' ? progress + ' / 3 宝石' :
         engine.duration ? progress + ' 分' : Object.hasOwn(totals,mode) ? progress + ' / ' + engine.target + ' ' + totals[mode] +
           (mode === 'board' && state.roll ? ' · 🎲 ' + state.roll + ' 点' : '') :
           Math.max(0,(i === 0 ? -1 : 1) * engine.pull) + ' / 5';
-      if (mode === 'maze') {
+      if (mode === 'snake') {
+        const body = Array.from({length:progress + 1},(_,step) => snakeRoute[(state.head - step + snakeRoute.length) % snakeRoute.length]);
+        for (const [index,cell] of cells.entries()) {
+          cell.classList.toggle('snake-body',body.includes(index));
+          cell.classList.toggle('snake-head',body[0] === index);
+        }
+      } else if (mode === 'runner') {
+        for (const [index,cell] of cells.entries()) {
+          cell.classList.toggle('scored',index <= state.checkpoint);
+          cell.classList.toggle('runner-at',index === progress);
+        }
+      } else if (mode === 'maze') {
         for (const [step,[x,y]] of mazeRoute.entries()) {
           const cell = cells[y * 4 + x];
           cell.classList.toggle('visited',step <= progress);
@@ -688,9 +704,15 @@ function gameBoard(match,engine) {
       field.animate([{rotate:'0deg'},{rotate:'-5deg'},{rotate:'5deg'},{rotate:'0deg'}],{duration:320});
     } else if ((mode === 'shoot' || mode === 'fish' || mode === 'stack') && event.type === 'correct') {
       cells[state.progress - 1]?.animate([{scale:'.25',translate:'0 -.55rem'},{scale:'1',translate:'0 0'}],{duration:260});
+    } else if (mode === 'balloon' && event.type === 'correct') {
+      const answer = screenOption(event.side,engine.players[event.side].question.answer);
+      answer?.animate([{scale:'1'},{scale:'1.12'},{scale:'1'}],{duration:280});
     } else if (mode === 'board' && event.type === 'correct') {
       cells[state.progress].animate([{scale:.7},{scale:1.2},{scale:1}],{duration:360});
     }
+  }
+  function screenOption(side,choice) {
+    return app.querySelectorAll('.side-' + side + ' .options button')[choice];
   }
   render(0);
   return {board,render,animate};
