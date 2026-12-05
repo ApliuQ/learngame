@@ -1028,8 +1028,12 @@ async function checkTimeline(name,cdp) {
         for (const i of [0,1,2]) await use(file(i),method);
         await use(check,method);
         assert.match(await evaluate(status),/第 1 与第 2 条时间先后颠倒/);
+        assert.deepEqual(await evaluate(() => Array.from(document.querySelectorAll('.timeline-inversion'),node => node.dataset.timelinePosition)),['0','1']);
         await use('[data-timeline-position="1"] button:first-child',method);
         assert.match(await evaluate(() => document.querySelector('[data-timeline-position="0"]').textContent),/秦统一六国/);
+        assert.equal(await evaluate(() => document.activeElement.closest('li')?.dataset.timelinePosition),'0');
+        assert.equal(await evaluate(() => document.activeElement.matches('button:not(:disabled)')),true);
+        assert.equal(await evaluate(() => document.querySelectorAll('.timeline-inversion').length),0);
       } else {
         for (const i of order) await use(file(i),method);
       }
@@ -1146,9 +1150,12 @@ async function checkElements(name,cdp) {
         if (id === 'easy' && label === 'H') {
           await use(symbol('O'),method);
           assert.equal(await evaluate(status),'氢不是 O，请再试。');
+          assert.equal(await evaluate(() => document.querySelector('.element-mismatch').dataset.elementSymbol),'O');
         }
         await use(symbol(label),method);
         assert.match(await evaluate(status),new RegExp('的符号是 ' + label + '。'));
+        assert.equal(await evaluate(() => document.querySelectorAll('.element-symbols button,.element-empty').length),Object.keys(board).length);
+        assert.match(await evaluate(() => document.querySelector('.element-latest').textContent),new RegExp('→ ' + label + ' ✓'));
         if (id === 'medium' && index === 0 && label === 'Na') await capturePracticePage(cdp,'elements',name);
       }
       await use('[data-elements-next]',method);
