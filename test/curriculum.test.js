@@ -499,6 +499,20 @@ test('高一俄语和日语各有至少百题，练习语法和校园交流',asy
   }
 });
 
+test('高二历史和地理各有至少百题，包含史料推断和自然地理解释',async () => {
+  const samples = [
+    ['history','交通与社会变迁','选最能支持这一交通史判断的资料：大运河对都城的粮食供应有实际作用','历年漕粮沿运河运输及抵达京师的记录'],
+    ['geography','构造地貌的形成','选与示意图特征最相符的构造：断层之间的中间岩块相对两侧下降','地堑'],
+  ];
+  for (const [subject,topic,prompt,answer] of samples) {
+    const {items,units} = await loadCurriculum(11,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
