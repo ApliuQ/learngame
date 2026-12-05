@@ -31,6 +31,7 @@ const learningGames = {
   tangram:{name:'七巧板图坊',rule:'旋转和翻转拼板，填满几何剪影',style:'tangram-panel',load:() => import('./learning/tangram.js')},
   rhythm:{name:'节拍邮差',rule:'按拍点投递，练习重音、休止和半拍',style:'rhythm-panel',load:() => import('./learning/rhythm.js')},
   'food-web':{name:'生态接力站',rule:'搭建食物网，观察食物中断时能量如何传递',style:'food-panel',load:() => import('./learning/food-web.js')},
+  'idiom-chain':{name:'成语驿路',rule:'用成语首尾接龙，经过指定词义的驿站',style:'idiom-panel',load:() => import('./learning/idiom-chain.js')},
 };
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];

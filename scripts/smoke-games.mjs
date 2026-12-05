@@ -8,6 +8,8 @@ import {rhythmLevels} from '../src/learning/rhythm-charts.js';
 import {schedule} from '../src/learning/rhythm-timing.js';
 import {foodWebLevels} from '../src/learning/food-web-levels.js';
 import {traceFood} from '../src/learning/food-web-rules.js';
+import {idiomRoutes} from '../src/learning/idiom-chain-routes.js';
+import {canFinish,nextHint} from '../src/learning/idiom-chain-rules.js';
 
 const origin = process.env.SITE_URL ?? 'http://localhost:5173';
 const chrome = process.env.CHROME_URL ?? 'http://localhost:9335';
@@ -31,6 +33,7 @@ const typingOnly = only === 'typing';
 const tangramOnly = only === 'tangram';
 const rhythmOnly = only === 'rhythm';
 const foodWebOnly = only === 'food-web';
+const idiomOnly = only === 'idiom-chain';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
@@ -38,7 +41,7 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -1463,6 +1466,59 @@ async function checkFoodWeb(name,cdp) {
   console.log(name + ' · food-web：三档九站、方向纠错、拆线、食物中断、暂停与存档正常');
 }
 
+async function checkIdiomChain(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const pick = word => use('[data-idiom-card="' + word + '"]',method);
+  const status = () => document.querySelector('.idiom-panel .learning-session-body [role="status"]')?.textContent;
+  await send('Page.navigate',{url:origin + '/?idiom-chain#learning?play=idiom-chain'});
+  await wait(() => document.querySelector('[data-idiom-title]'));
+  await pick('大功告成');
+  assert.match(await evaluate(status),/现在要接「意」/);
+  await pick('意味深长');
+  await pick('长驱直入');
+  assert.match(await evaluate(status),/没有后继/);
+  assert.ok(await evaluate(() => document.activeElement.matches('[data-idiom-undo]')));
+  await use('[data-idiom-hint]',method);
+  assert.match(await evaluate(status),/走不到终点/);
+  await use('[data-idiom-undo]',method);
+  assert.match(await evaluate(status),/已撤回「长驱直入」/);
+  await use('[data-session-pause]',method);
+  await use('[data-session-resume]',method);
+  assert.match(await evaluate(() => document.querySelector('[data-idiom-tail]').textContent),/长$/);
+  await use('[data-session-restart]',method);
+  await use('[data-session-confirm]',method);
+  for (const [id,{routes}] of Object.entries(idiomRoutes)) {
+    if (id !== 'easy') await level(id);
+    for (const [index,route] of routes.entries()) {
+      const path = [];
+      while (!canFinish(route,path)) {
+        const word = nextHint(route,path);
+        assert.ok(word);
+        await pick(word);
+        path.push(word);
+        if (id === 'hard' && index === 0 && path.length === 4) {
+          await evaluate(() => document.querySelector('[data-idiom-title]').scrollIntoView({block:'start'}));
+          const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+          await writeFile(resolve(output,'idiom-chain-' + name + '.png'),Buffer.from(data,'base64'));
+        }
+      }
+      assert.equal(await evaluate(() => document.querySelectorAll('[data-idiom-visited]').length),route.stops.length);
+      await use('[data-idiom-finish]',method);
+      assert.match(await evaluate(status),/全部经过/);
+      assert.ok(await evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await use('[data-idiom-next]',method);
+    }
+    assert.match(await evaluate(status),/共用 0 次/);
+    await checkPracticeReturn(cdp,use,method,'idiom-chain');
+  }
+  await evaluate(() => {window.beforeIdiomReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeIdiomReload && document.querySelector('.idiom-panel .game-best')?.textContent),/试错、撤回与提示 0 次/);
+  console.log(name + ' · idiom-chain：三档九关、歧路撤回、词义驿站与刷新存档正常');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -2096,6 +2152,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'food-web';
       await checkFoodWeb(name,cdp);
     }
+    if (!only || idiomOnly) {
+      mode = 'idiom-chain';
+      await checkIdiomChain(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -2134,6 +2194,7 @@ try {
   if (!only || tangramOnly) console.log('Chrome：七巧板图坊覆盖 ' + selected.length + ' 种尺寸');
   if (!only || rhythmOnly) console.log('Chrome：节拍邮差覆盖 ' + selected.length + ' 种尺寸');
   if (!only || foodWebOnly) console.log('Chrome：生态接力站覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || idiomOnly) console.log('Chrome：成语驿路覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }
