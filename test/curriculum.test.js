@@ -100,11 +100,13 @@ test('三年级语文和科学各有至少百题，覆盖阅读表达与现象�
   }
 });
 
-test('七年级历史、地理和生物学各有至少百题，覆盖本年级核心主题',async () => {
+test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
     ['geography','经纬网','经度为 0° 的经线','本初子午线'],
     ['biology','植物根、茎和叶','叶内制造的有机物运往其他部分的结构','筛管'],
+    ['chinese','文言词语积累','“学而时习之”中的“时”','按时'],
+    ['civics','正确认识自我','同一件事收到同学和老师不同的意见','听取双方的看法，再结合事实判断'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(7,subject);
