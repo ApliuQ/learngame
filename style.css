@@ -464,6 +464,41 @@ dialog::backdrop { background:#070923b8; }
 @media (min-width:700px) {
   .tangram-workspace { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); }
 }
+.rhythm-panel { max-width:54rem; margin-inline:auto; }
+.rhythm-meter { color:var(--gold); }
+.rhythm-lesson, .rhythm-counts { color:var(--muted); }
+.rhythm-ticker { width:max-content; max-width:100%; padding:.24rem .5rem; border-radius:.4rem; color:#c7ddff; background:#1a3557; }
+.rhythm-ticker.rhythm-strong { color:#17243c; background:#9be2d3; }
+.rhythm-track { height:5.5rem; border:1px solid #627ba3; border-radius:.6rem; overflow:hidden; position:relative;
+  background:linear-gradient(0deg,#142039 49%,#334268 50%,#142039 51%); }
+.rhythm-track.rhythm-arrival { border-color:#a9f1d9; background-color:#214058; }
+.rhythm-line { position:absolute; left:22%; height:100%; padding:.2rem .25rem; border-left:3px solid #9be2d3; color:#caf9ee; font-size:.8rem; }
+.rhythm-token { position:absolute; top:50%; transform:translate(-50%,-50%); color:#ffd689; font-size:2rem; line-height:1; }
+.rhythm-token.rhythm-target-now { color:#fff; text-shadow:0 0 .4rem #c5fce9; }
+.rhythm-token[data-rhythm-result="center"] { color:#b7f4d5; }
+.rhythm-token[data-rhythm-result="miss"] { color:#ffc5b7; opacity:.42; }
+.rhythm-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; margin:.55rem 0; min-height:3.2rem; }
+.rhythm-actions button { min-height:44px; }
+.rhythm-actions .rhythm-stamp { min-height:52px; min-width:9rem; touch-action:manipulation; background:#dce8fd; color:#17243c; }
+.rhythm-actions .rhythm-ready { background:#a9f1d9; outline:2px solid #bff7e0; outline-offset:2px; }
+.rhythm-feedback { flex:1 1 9rem; min-width:0; margin:0; }
+.rhythm-feedback[data-rhythm-result="center"] { color:#b7f4d5; }
+.rhythm-feedback[data-rhythm-result="extra"] { color:#ffc5b7; }
+.rhythm-score { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:.45rem; }
+.rhythm-bar { background:#182641; border-radius:.5rem; padding:.4rem; }
+.rhythm-bar h3 { margin:0 0 .22rem; font-size:.88rem; }
+.rhythm-slots { display:flex; gap:.18rem; }
+.rhythm-cell { flex:1; display:grid; text-align:center; min-width:0; border:1px solid transparent; border-radius:.28rem; color:#adbdd9; }
+.rhythm-cell small { font-size:.72rem; }
+.rhythm-cell b { line-height:1; padding:.08rem; }
+.rhythm-cell.rhythm-note { background:#32456b; color:#ffdc9d; }
+.rhythm-cell.rhythm-now { border-color:#fbfaf3; outline:1px solid #fbfaf3; }
+.rhythm-cell[data-rhythm-result="center"] b { color:#b7f4d5; }
+.rhythm-cell[data-rhythm-result="miss"] b { color:#ffc5b7; }
+@media (prefers-reduced-motion:reduce) {
+  .rhythm-track { height:2.4rem; }
+  .rhythm-line { left:.55rem; border-left:0; }
+}
 .fighter { min-width:0; display:grid; gap:.5rem; padding:clamp(.4rem,1.6vw,1.3rem); background:#151c37; border:1px solid var(--hero); border-radius:18px; }
 .fighter-header { display:flex; gap:clamp(.4rem,1vw,1rem); align-items:center; }
 .fighter-header .hero-art { width:clamp(2.75rem,8vw,7rem); margin:0; flex:none; }

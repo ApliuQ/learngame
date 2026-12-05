@@ -21,6 +21,52 @@ import {elementLevels,matchElement} from '../src/learning/elements.js';
 import {typingProgress} from '../src/learning/typing.js';
 import {boardSize,placementError,silhouette,tileCells,traceSilhouette,vertices} from '../src/learning/tangram-geometry.js';
 import {tangramLevels} from '../src/learning/tangram-levels.js';
+import {rhythmLevels} from '../src/learning/rhythm-charts.js';
+import {RhythmTake,RhythmTransport,schedule} from '../src/learning/rhythm-timing.js';
+
+test('节拍路线的拍点、偏早偏晚、休止与通过条件按时间判定',() => {
+  for (const {charts} of Object.values(rhythmLevels)) {
+    assert.equal(charts.length,3);
+    for (const chart of charts) {
+      const timings = schedule(chart), {notes,window,center,duration} = timings;
+      assert.ok(notes.every((time,i) => time >= 0 && time < duration && (i === 0 || time - notes[i - 1] > 2 * window)));
+      const performance = new RhythmTake(timings);
+      assert.equal(performance.tap(-2 * window),'ignored');
+      const delta = (window + center) / 2;
+      notes.forEach((time,i) => {
+        const drift = i === 1 ? -delta : i === 2 ? delta : 0;
+        assert.equal(performance.tap(time + drift),i === 1 ? 'early' : i === 2 ? 'late' : 'center');
+      });
+      assert.equal(performance.result().loss,2);
+      assert.equal(performance.result().passed,true);
+      const extra = new RhythmTake(timings);
+      notes.forEach(time => {
+        assert.equal(extra.tap(time),'center');
+        assert.equal(extra.tap(time + 1),'extra');
+      });
+      assert.equal(extra.result().passed,false);
+      const missed = new RhythmTake(timings);
+      assert.equal(missed.result().counts.miss,notes.length);
+      assert.equal(missed.result().passed,false);
+    }
+  }
+});
+
+test('节拍暂停冻结录入时间，续拍的一拍准备时间不影响评分',() => {
+  const timings = schedule(rhythmLevels.easy.charts[0]);
+  const clock = new RhythmTransport(timings,100);
+  clock.pause(200);
+  assert.deepEqual(clock.phase(20000),{kind:'paused',elapsed:100 - timings.countIn});
+  clock.resume(20000);
+  assert.equal(clock.phase(20001).kind,'countIn');
+  const playingAt = 20000 + timings.countIn;
+  assert.ok(Math.abs(clock.phase(playingAt).elapsed - 100) < .001);
+  clock.pause(playingAt);
+  clock.resume(30000);
+  assert.equal(clock.phase(30001).kind,'rejoin');
+  assert.ok(Math.abs(clock.phase(30000 + timings.beatMs).elapsed - 100) < .001);
+  assert.equal(clock.phase(30001 + timings.beatMs + timings.duration).kind,'done');
+});
 
 test('七巧板九幅图可拼成，分割线不是边界，旋转不能替代平行四边形翻面',() => {
   const areas = {large:16,medium:8,small:4,square:8,slant:8};
