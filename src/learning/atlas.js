@@ -136,6 +136,8 @@ export function mount(container,ui) {
     const supply = pendingSupplies(atlas,atlasSupplies());
     const unlocked = Math.max(0,...Object.values(atlas.camps));
     const mission = missionFor(atlas,dayKey());
+    const firstVoyage = !Object.keys(atlas.beacons).length;
+    const firstGuardian = chapterCount(atlas) === 0;
     panel.replaceChildren(
       el('div',{class:'atlas-banner'},
         el('p',{class:'eyebrow'},'STARLIGHT ATLAS'),
@@ -165,23 +167,8 @@ export function mount(container,ui) {
         picker('远征强度',Object.entries(expeditions).map(([id,{name,count,target}]) =>
           [id,name + ' · ' + count + ' 题答对 ' + target + ' 题']),difficulty,value => {difficulty = value;}),
         message ? el('p',{role:'status'},message) : null,
-        button('启航 · ' + subjects[subject],() => start(),{class:'primary','data-launch':''})),
-      el('section',{class:'atlas-section atlas-story'},
-        el('h3',null,'星环纪事'),
-        el('p',null,'先点亮当前学科信标，再使用该学科的题目挑战守卫。章节按顺序解锁。'),
-        el('ol',null,chapters.map(({title,intro,ending},i) => el('li',null,
-          el('h4',null,title),el('p',null,intro),
-          i < chapterCount(atlas) ? el('p',{'data-chapter-clear':i},ending) : null,
-          button(i < chapterCount(atlas) ? '再次挑战' : '挑战守卫',() => start(i),
-            {'data-chapter':i,disabled:!chapterOpen(atlas,i,grade,subject),'aria-label':title + ' · 挑战守卫'}))))),
-      el('section',{class:'atlas-section'},
-        el('h3',null,'每日航海委托'),
-        el('p',null,'成功返航一次：' + (mission.survey ? '已完成' : '待完成') +
-          ' · 击败任一守卫：' + (mission.battle ? '已完成' : '待完成')),
-        button(mission.claimed ? '今日奖励已领取' : '领取 3 星晶',() => {
-          save(claimMission(atlas,dayKey()));
-          map('[data-mission]');
-        },{disabled:mission.claimed || !mission.survey || !mission.battle,'data-mission':''})),
+        button('启航 · ' + subjects[subject],() => start(),{class:'primary','data-launch':''}),
+        firstVoyage ? el('p',{'data-atlas-guide':''},'第一步：选一门学科并启航。勘察答对 3 题就能点亮信标。') : null),
       el('section',{class:'atlas-section'},
         el('h3',null,gradeLabel(grade) + ' · 营地'),
         el('p',null,'擂台一局答对至少 3 题，或独立游戏满条件通关，可为营地送补给；每种玩法每天一次。'),
@@ -193,6 +180,22 @@ export function mount(container,ui) {
           el('p',null,'传送门已点亮，跨学科航线修复完成。'),
         next ? button('建造' + next.name,() => {save(buildFacility(atlas,grade)); map('[data-camp]');},
           {disabled:found < next.subjects || atlas.crystals < next.cost,'data-camp':''}) : null),
+      el('details',{class:'atlas-section atlas-story',open:!firstVoyage},
+        el('summary',null,'星环纪事'),
+        el('p',null,'先点亮当前学科信标，再使用该学科的题目挑战守卫。章节按顺序解锁。'),
+        el('ol',null,chapters.map(({title,intro,ending},i) => el('li',null,
+          el('h4',null,title),el('p',null,intro),
+          i < chapterCount(atlas) ? el('p',{'data-chapter-clear':i},ending) : null,
+          button(i < chapterCount(atlas) ? '再次挑战' : '挑战守卫',() => start(i),
+            {'data-chapter':i,disabled:!chapterOpen(atlas,i,grade,subject),'aria-label':title + ' · 挑战守卫'}))))),
+      el('details',{class:'atlas-section atlas-mission',open:!firstGuardian},
+        el('summary',null,'每日航海委托'),
+        el('p',null,'成功返航一次：' + (mission.survey ? '已完成' : '待完成') +
+          ' · 击败任一守卫：' + (mission.battle ? '已完成' : '待完成')),
+        button(mission.claimed ? '今日奖励已领取' : '领取 3 星晶',() => {
+          save(claimMission(atlas,dayKey()));
+          map('[data-mission]');
+        },{disabled:mission.claimed || !mission.survey || !mission.battle,'data-mission':''})),
       outfitPanel({el,button},atlas,unlocked,(slot,id) => {
         save(equipOutfit(atlas,slot,id,unlocked));
         map('[data-launch]');
@@ -206,6 +209,8 @@ export function mount(container,ui) {
     voyage.advance();
     if (!voyage.finished) {battle(); return;}
     const before = atlas.crystals;
+    const firstBeacon = chapter === null && !Object.keys(atlas.beacons).length;
+    const firstGuardian = chapter === 0 && chapterCount(atlas) === 0;
     if (voyage.won) {
       const today = new Date(), yesterday = new Date(today);
       yesterday.setDate(today.getDate() - 1);
@@ -220,6 +225,8 @@ export function mount(container,ui) {
         (voyage.won ? '信标已点亮！' : '本次航线暂未点亮') : (voyage.won ? '守卫已击退！' : '种子舰撤退')),
       chapter !== null && voyage.won ? el('p',null,chapters[chapter].ending) : null,
       el('p',null,'答对 ' + voyage.correct + ' / ' + voyage.round.turn + ' 题 · 获得 ' + (atlas.crystals - before) + ' 星晶'),
+      voyage.won && firstBeacon ? el('p',{'data-atlas-guide':''},'返回星图后，可以到营地查看补给和建造瞭望台，再挑战第一位守卫。') : null,
+      voyage.won && firstGuardian ? el('p',{'data-atlas-guide':''},'每日航海委托已展开。当天成功远征并击退守卫，就能领取 3 星晶。') : null,
       el('div',{class:'actions'},button('返回星图',reset,{class:'primary','data-map':''}),
         button('再探一次',() => start(chapter)))].filter(Boolean));
     focus('.atlas-result');

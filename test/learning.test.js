@@ -9,7 +9,7 @@ import {activeOutfit,equipOutfit} from '../src/learning/atlas-outfit.js';
 import {robotLevels,runRobot} from '../src/learning/robot.js';
 import {chapterOpen,chapters,claimMission,clearChapter,logMission,missionFor} from '../src/learning/atlas-campaign.js';
 import {circuitLevels,initialCircuit,readCircuit} from '../src/learning/circuit.js';
-import {checkChange,denominations,marketLevels,totalChange} from '../src/learning/market.js';
+import {checkChange,denominations,marketLevels,minimumPieces,totalChange} from '../src/learning/market.js';
 import {clues,matches,nonogramLevels,runs} from '../src/learning/nonogram.js';
 import {clockLevels,dialValue,hourAngle,shiftTime,targetTime} from '../src/learning/clock.js';
 import {coordinates,destination,geoLevels,latLabel,lonLabel} from '../src/learning/geography.js';
@@ -96,6 +96,12 @@ test('零钱小铺每单都有库存内的找零方案，不足、超额和超�
   assert.equal(totalChange([0,0,0,1,1,1,1]),180);
 });
 
+test('最少张枚数考虑库存，且不能复用同一枚零钱',() => {
+  assert.deepEqual(marketLevels.medium.orders.map(minimumPieces),[2,5,4]);
+  assert.deepEqual(marketLevels.hard.orders.map(minimumPieces),[4,3,3]);
+  assert.equal(minimumPieces({paid:40,price:0,stock:[0,0,0,0,0,1,1]}),Infinity);
+});
+
 test('电路必须经双向对接的导线和灯泡返回电池，断开的开关阻止导通',() => {
   for (const [id,{board}] of Object.entries(circuitLevels)) {
     const start = initialCircuit(board);
@@ -107,6 +113,8 @@ test('电路必须经双向对接的导线和灯泡返回电池，断开的开�
     assert.equal(readCircuit(board,solution,false).lit,id === 'easy');
   }
   const {board} = circuitLevels.easy;
+  assert.deepEqual(readCircuit(board,initialCircuit(board),true).breakAt,{index:0,port:1});
+  assert.deepEqual(readCircuit(circuitLevels.medium.board,Array(12).fill(0),false).breakAt,{index:2,port:3});
   assert.equal(readCircuit(board.map(row => [...row]).map((row,i) => i === 1 ? [row[0],null,row[2]] : row),[0,0,0,0,0,0],true).lit,false);
 });
 
@@ -159,6 +167,7 @@ test('积木机器人按顺序运行，转向不移动，重复前进仍检查�
   assert.deepEqual(medium.steps.slice(2,4),[{x:3,y:1,facing:1},{x:3,y:1,facing:2}]);
   assert.equal(runRobot(robotLevels.hard,[twice,f,r,twice,l,twice,r,f]).status,'success');
   assert.equal(runRobot(robotLevels.hard,[twice,twice]).status,'wall');
+  assert.deepEqual(runRobot(robotLevels.hard,[twice,twice]).blocked,{index:1,x:5,y:1});
   assert.equal(runRobot(robotLevels.easy,[twice]).status,'invalid');
   assert.equal(runRobot(robotLevels.easy,[f]).status,'short');
 });

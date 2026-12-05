@@ -94,9 +94,14 @@ export class SideGame extends Battle {
     return {...pairs[pairIndex],options:pairOrder.map(i => pairs[i].label),
       answer:pairOrder.indexOf(pairIndex),available:pairOrder.flatMap((i,j) => i >= pairIndex ? [j] : [])};
   }
+  nextStride(side,combo = this.players[side].combo) {
+    const {progress} = this.state[side];
+    const stride = this.mode === 'jump' ? Math.min(3,combo + 1) : 10 + 2 * Math.min(combo,5);
+    return Math.min(this.target - progress,stride);
+  }
   onCorrect(side) {
     const state = this.state[side], combo = this.players[side].combo;
-    if (this.mode === 'jump') state.progress = Math.min(this.target,state.progress + Math.min(3,combo));
+    if (this.mode === 'jump' || this.mode === 'race') state.progress += this.nextStride(side,combo - 1);
     if (this.mode === 'dig') {
       const index = state.order[state.opened.length];
       state.opened.push(index);
@@ -104,9 +109,13 @@ export class SideGame extends Battle {
     }
     if (this.mode === 'tug') {
       this.pull += side === 0 ? -1 : 1;
+      if (this.pull) {
+        const leader = this.pull < 0 ? 0 : 1;
+        this.tugReversal = this.tugLeader != null && this.tugLeader !== leader;
+        this.tugLeader = leader;
+      } else this.tugReversal = false;
       if (Math.abs(this.pull) === this.target) this.finish(side);
     }
-    if (this.mode === 'race') state.progress = Math.min(this.target,state.progress + 10 + 2 * Math.min(combo - 1,5));
     if (this.mode === 'match' && ++state.pairIndex === state.pairs.length) state.progress++;
     if (this.mode === 'board') {
       state.roll = 1 + Math.floor(this.rng() * 6);

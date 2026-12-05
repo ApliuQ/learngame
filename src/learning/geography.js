@@ -88,12 +88,16 @@ export function mount(container,ui) {
       el('p',{class:'game-best'},'本难度最佳：' + (best === null ? '—' : '核对 ' + best + ' 次')),
       el('h2',{'data-geo-order':'',tabindex:-1},'定位 ' + (index + 1) + ' / ' + tasks.length),
       el('p',null,task.text),
+      el('p',{class:'geo-directions'},'北纬／东经记为正，南纬／西经记为负。',
+        el('span',null,'↑ 向北：纬度 +' + step + '° · ↓ 向南：纬度 −' + step + '°'),
+        el('span',null,'← 向西：经度 −' + step + '° · → 向东：经度 +' + step + '°'),
+        el('span',null,'起：出发点 · ◆：选中的落点')),
       el('table',{class:'geo-grid','aria-label':'经纬网'},
         el('thead',null,el('tr',null,el('td',null),lons.map(lon => el('th',{scope:'col'},axis(lon,'E','W'))))),
         el('tbody',null,lats.map(lat => el('tr',null,el('th',{scope:'row'},axis(lat,'N','S')),lons.map(lon => {
           const isStart = task.start?.[0] === lat && task.start?.[1] === lon;
           const selected = choice?.[0] === lat && choice?.[1] === lon;
-          return el('td',null,button(selected ? '◆' : isStart ? '起' : '·',() => select(lat,lon),{
+          return el('td',null,button(selected && isStart ? '起◆' : selected ? '◆' : isStart ? '起' : '·',() => select(lat,lon),{
             class:'geo-point' + (!lat || !lon ? ' geo-axis' : '') + (isStart ? ' geo-start' : ''),
             'aria-label':coordinate(lat,lon) + (isStart ? '，起点' : ''),'aria-pressed':String(selected),
             tabindex:cursor[0] === lat && cursor[1] === lon ? 0 : -1,'data-coordinate':lat + ',' + lon,

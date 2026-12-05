@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {difficulties} from '../src/data.js';
 import {games} from '../src/games.js';
 
 const origin = process.env.SITE_URL ?? 'http://localhost:5173';
@@ -20,8 +21,9 @@ const geographyOnly = only === 'geography';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
+const arenaBotsOnly = only === 'arena-bots';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly ? [] : only ? only.split(',') : Object.keys(games);
+  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -349,6 +351,8 @@ async function checkAtlas(name,cdp) {
   await click('[data-learning="atlas"]');
   await wait(() => document.querySelector('.atlas-map'));
   assert.equal(await evaluate(() => document.querySelectorAll('[data-region]').length),3);
+  assert.ok(await evaluate(() => !document.querySelector('.atlas-story').open &&
+    !document.querySelector('.atlas-mission').open && document.querySelector('[data-atlas-guide]').textContent.includes('选一门学科')));
   await wait(() => document.querySelector('.atlas-illustration')?.naturalWidth > 0);
   const capture = async label => {
     assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 &&
@@ -357,6 +361,7 @@ async function checkAtlas(name,cdp) {
     await writeFile(resolve(output,'atlas-' + label + '-' + name + '.png'),Buffer.from(data,'base64'));
   };
   await capture('map');
+  await capturePracticePage(cdp,'atlas-first-voyage',name);
   await click('[data-subject="math"]');
   await click('[data-launch]');
   const answerAtlas = async (turn,wrong = false,preferred = false) => {
@@ -422,7 +427,9 @@ async function checkAtlas(name,cdp) {
     await click('[data-advance]');
   }
   assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'信标已点亮！');
+  assert.match(await evaluate(() => document.querySelector('[data-atlas-guide]').textContent),/营地查看补给.*第一位守卫/);
   await click('[data-map]');
+  assert.ok(await evaluate(() => document.querySelector('.atlas-story').open && !document.querySelector('.atlas-mission').open));
   await click('[data-camp]');
   assert.equal(await evaluate(() => document.querySelector('[data-chapter="1"]').disabled),true);
   await click('[data-chapter="0"]');
@@ -437,7 +444,9 @@ async function checkAtlas(name,cdp) {
     await click('[data-advance]');
   }
   assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'守卫已击退！');
+  assert.match(await evaluate(() => document.querySelector('[data-atlas-guide]').textContent),/每日航海委托/);
   await click('[data-map]');
+  assert.ok(await evaluate(() => document.querySelector('.atlas-mission').open));
   assert.equal(await evaluate(() => document.querySelector('[data-chapter="1"]').disabled),false);
   await click('[data-mission]');
   for (const [id,count] of [['explore',6],['summit',8]]) {
@@ -526,7 +535,14 @@ async function checkRobot(name,cdp) {
   await level('medium');
   for (let i = 0; i < 3; i++) await add(f);
   await use('[data-robot-run]',method);
-  assert.match(await evaluate(status),/撞墙/);
+  assert.match(await evaluate(status),/撞墙了：第 3 条/);
+  assert.equal(await evaluate(() => document.querySelector('.robot-grid .robot-blocked').textContent),'×');
+  assert.match(await evaluate(() => document.querySelector('.robot-program .robot-blocked').textContent),/3 · 前进（撞墙）/);
+  await capturePracticePage(cdp,'robot-blocked',name);
+  await use('[data-trace-back]',method);
+  assert.equal(await evaluate(() => !!document.querySelector('.robot-blocked')),false);
+  await use('[data-trace-next]',method);
+  assert.equal(await evaluate(() => !!document.querySelector('.robot-grid .robot-blocked')),true);
   await add(r);
   await use('[data-move-command="3"]',method);
   assert.match(await evaluate(() => document.querySelector('.robot-program li:nth-child(3) span').textContent),/右转/);
@@ -555,6 +571,8 @@ async function checkCircuit(name,cdp) {
   const test = () => evaluate(() => document.querySelector('[data-circuit-test]').click());
   await test();
   assert.match(await evaluate(status),/回路不通/);
+  assert.equal(await evaluate(() => document.querySelector('.circuit-break').dataset.circuitTile),'0');
+  assert.equal(await evaluate(() => document.querySelector('.circuit-break-mark').textContent),'×');
   await use('[data-circuit-tile="1"]',method);
   await checkPracticeSession(cdp,use,method,() => document.querySelector('.game-best').textContent,
     '操作 0 步 · 本难度最佳：—',name);
@@ -591,9 +609,11 @@ async function checkCircuit(name,cdp) {
     for (const [index,count] of rotations) for (let i = 0; i < count; i++) await use(tile(index),method);
     await use('[data-circuit-test]',method);
     assert.match(await evaluate(status),/开关断开/);
+    assert.equal(await evaluate(() => Number(document.querySelector('.circuit-break').dataset.circuitTile)),switchIndex);
     await use(tile(switchIndex),method);
     await use('[data-circuit-test]',method);
     assert.match(await evaluate(status),new RegExp('灯亮了！共 ' + steps + ' 步'));
+    assert.equal(await evaluate(() => !!document.querySelector('.circuit-break-mark')),false);
     await checkPracticeReturn(cdp,use,method,'circuit');
     await level(id);
     assert.match(await evaluate(() => document.querySelector('.game-best').textContent),new RegExp('最佳：' + steps + ' 步'));
@@ -682,7 +702,8 @@ async function checkMarket(name,cdp) {
   await use('[data-market-add="3"]',method);
   await use('[data-market-check]',method);
   assert.match(await evaluate(() => document.querySelector('.market-message').textContent),/找少了.*实付减去标价/);
-  await checkPracticeSession(cdp,use,method,() => document.querySelector('.market-total').textContent,'已选找零：0.00 元',name);
+  assert.match(await evaluate(() => document.querySelector('.market-total').textContent),/应找：2\.00 元.*已给：1\.00 元.*还差：1\.00 元/);
+  await checkPracticeSession(cdp,use,method,() => document.querySelector('[data-market-actual]').textContent,'已给：0.00 元',name);
   const point = await evaluate(() => {
     const node = document.querySelector('[data-market-add="2"]');
     node.scrollIntoView({block:'center'});
@@ -721,6 +742,11 @@ async function checkMarket(name,cdp) {
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeMarketReload && document.querySelector('.market-panel .game-best')?.textContent),/最佳：6 张／枚/);
   const solved = {medium:[[3,4],[2,3,4,5,6],[1,2,3,5]],hard:[[2,2,5,5],[1,2,5],[1,4,5]]};
+  await level('hard');
+  for (const i of [2,3,3,5,5]) await use('[data-market-add="' + i + '"]',method);
+  await use('[data-market-check]',method);
+  assert.match(await evaluate(() => document.querySelector('.market-message').textContent),/金额正确，但用了 5 张／枚/);
+  assert.equal(await evaluate(() => Boolean(document.querySelector('[data-market-next]'))),false);
   for (const [id,orders] of Object.entries(solved)) {
     await level(id);
     for (const order of orders) {
@@ -745,10 +771,11 @@ async function checkNonogram(name,cdp) {
   assert.match(await evaluate(() => document.querySelector('.nonogram-grid tbody tr th').getAttribute('aria-label')),/符合线索/);
   await use('.screen-learning header button:first-child',method);
   await wait(() => document.querySelector('dialog[open] [data-keep-learning]'));
-  await use('[data-keep-learning]',method);
+  await use('dialog[open] [data-keep-learning]',method);
   assert.ok(await evaluate(() => document.querySelector('[data-pixel="0-0"].painted') && !document.querySelector('dialog[open]')));
   await use('.screen-learning header button:first-child',method);
-  await use('[data-leave-learning]',method);
+  await wait(() => document.querySelector('dialog[open] [data-leave-learning]'));
+  await use('dialog[open] [data-leave-learning]',method);
   await wait(() => document.querySelector('[data-learning="nonogram"]'));
   await use('[data-learning="nonogram"]',method);
   await wait(() => document.querySelector('.nonogram-grid'));
@@ -951,6 +978,13 @@ async function checkGeography(name,cdp) {
   assert.match(await wait(() => !window.beforeGeoReload && document.querySelector('.geo-panel .game-best')?.textContent),/最佳：核对 3 次/);
   for (const [id,targets] of Object.entries({medium:['30,30','60,-60','-30,0'],hard:['40,60','-40,-60','0,80']})) {
     await level(id);
+    const step = id === 'medium' ? 30 : 20;
+    assert.match(await evaluate(() => document.querySelector('.geo-directions').textContent),
+      new RegExp('纬度 \\+' + step + '°.*纬度 −' + step + '°.*经度 −' + step + '°.*经度 \\+' + step + '°'));
+    const start = '.geo-start';
+    assert.equal(await evaluate(selector => document.querySelector(selector).textContent,start),'起');
+    await use(start,method);
+    assert.equal(await evaluate(selector => document.querySelector(selector).textContent,start),'起◆');
     for (const target of targets) {
       await use('[data-coordinate="' + target + '"]',method);
       await use('[data-geo-check]',method);
@@ -1145,6 +1179,48 @@ async function checkHomeNavigation(cdp) {
   console.log('phone · home-nav：首屏可直达独立学习游戏，滑到玩法列表末尾仍可按所选玩法开局');
 }
 
+async function checkArenaBots(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp);
+  const method = name === 'phone' ? 'touch' : 'keyboard';
+  const gamesToCheck = process.env.SMOKE_BOT_GAMES?.split(',') ?? Object.keys(games);
+  for (const id of gamesToCheck) {
+    assert.ok(Object.hasOwn(games,id),id);
+    for (const difficulty of difficulties) {
+      await evaluate((prefix,profile,id) => {
+        const settings = JSON.parse(profile);
+        Object.assign(settings.config,{questionLimit:0,roundSeconds:0});
+        settings.difficulty = id;
+        localStorage.setItem(prefix + 'settings',JSON.stringify(settings));
+      },prefix,profile,difficulty.id);
+      const query = 'grade=2&subject=math&unit=' + encodeURIComponent('两位数加法') + '&game=' + id;
+      await send('Page.navigate',{url:origin + '/?bot=' + id + '-' + difficulty.id + '#setup?' + query + '&step=heroes&kind=bot'});
+      const launch = '.screen-setup > .actions .primary';
+      await wait(selector => document.querySelector(selector),launch);
+      assert.match(await evaluate(() => document.querySelector('.difficulty .selected strong').textContent),new RegExp(difficulty.name));
+      await use(launch,method);
+      const result = () => document.querySelector('.result-title h2')?.textContent;
+      const step = async () => {
+        for (let tries = 0; tries < 150; tries++) {
+          const title = await evaluate(result);
+          if (title) return title;
+          const option = await evaluate(buttonFor,0,true);
+          if (option) {
+            await use('.side-0 .options button:nth-child(' + (option.index + 1) + ')',method);
+            await wait(() => document.querySelector('.result-title') ||
+              document.querySelector('.side-0 .feedback')?.textContent === '答对！' &&
+              !document.querySelector('.side-0 .options button:not(:disabled)'));
+          } else await delay(65);
+        }
+        return await evaluate(result);
+      };
+      try {assert.equal(await step(),'你赢了');}
+      catch (error) {throw new Error(id + ' · ' + difficulty.name + '：' + error.message,{cause:error});}
+      console.log(name + ' · ' + id + ' · ' + difficulty.name + '：获胜');
+    }
+  }
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -1172,6 +1248,10 @@ async function check(name,[width,height,mobile],browser) {
     if (homeNavOnly) {
       mode = 'home-nav';
       await checkHomeNavigation(cdp);
+    }
+    if (arenaBotsOnly) {
+      mode = 'arena-bots';
+      await checkArenaBots(name,cdp);
     }
     for (const [round,id] of modes.entries()) {
       mode = id;
@@ -1234,6 +1314,17 @@ async function check(name,[width,height,mobile],browser) {
       await wait(buttonFor,1,true);
       assert.ok(await perform(1,true,'keyboard'));
       await wait(() => document.querySelector('.side-1 .feedback')?.textContent === '答对！');
+      if (mode === 'jump') {
+        assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/答对跳 2 步/);
+        assert.equal(await evaluate(() => Array.from(document.querySelector('.game-jump .game-field').children).findIndex(cell => cell.classList.contains('jump-landing'))),3);
+      }
+      if (mode === 'race') assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/答对前进 12%/);
+      if (mode === 'tug') {
+        assert.match(await evaluate(() => document.querySelector('.rope-status').textContent),/中线/);
+        await wait(buttonFor,1,true);
+        assert.ok(await perform(1,true,'keyboard'));
+        await wait(() => document.querySelector('.rope-status')?.textContent.startsWith('反超'));
+      }
       assert.equal(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),true,'横向溢出');
       await evaluate(() => scrollTo(0,0));
       const metrics = await send('Page.getLayoutMetrics');

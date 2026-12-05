@@ -32,21 +32,21 @@ export function readCircuit(board,rotations,closed) {
   const [positive,negative] = portsAt(tiles[battery],rotations[battery]);
   let current = battery, forward = positive;
   const active = new Set([battery]);
+  const broken = (index,port) => ({active,lit:false,breakAt:{index,port}});
   while (true) {
     const [dx,dy] = directions[forward];
     const x = current % width + dx, y = Math.floor(current / width) + dy;
-    if (x < 0 || x >= width || y < 0 || y >= board.length) break;
+    if (x < 0 || x >= width || y < 0 || y >= board.length) return broken(current,forward);
     const next = y * width + x, entry = (forward + 2) % 4;
     if (next === battery) return {active,lit:entry === negative &&
       tiles.every((tile,i) => tile?.kind !== 'lamp' || active.has(i))};
-    if (active.has(next) || (tiles[next]?.kind === 'switch' && !closed)) break;
     const ports = portsAt(tiles[next],rotations[next]);
-    if (!ports.includes(entry)) break;
+    if (active.has(next) || !ports.includes(entry)) return broken(current,forward);
+    if (tiles[next]?.kind === 'switch' && !closed) return broken(next,entry);
     active.add(next);
     forward = ports.find(port => port !== entry);
     current = next;
   }
-  return {active,lit:false};
 }
 
 export function mount(container,ui) {
@@ -68,21 +68,23 @@ export function mount(container,ui) {
     draw('[data-circuit-tile="' + index + '"]');
   }
   function testCircuit() {
-    const {lit} = readCircuit(circuitLevels[level].board,rotations,closed);
+    const {lit,breakAt} = readCircuit(circuitLevels[level].board,rotations,closed);
     if (lit) {
       const improved = recordBest(level,moves), supplied = sendSupply();
       result = '闭合回路成立，灯亮了！共 ' + moves + ' 步' + (improved ? ' · 新纪录' : '') +
         (supplied ? ' · 已给星图远征送出补给' : '');
     } else {
-      result = !closed && circuitLevels[level].board.flat().some(tile => tile?.kind === 'switch') ?
-        '开关断开时没有闭合回路。合上开关后，再检查相邻导线是否对接。' :
-        '回路不通。检查导线两头是否都与相邻格的接口相接。';
+      const {board} = circuitLevels[level], width = board[0].length;
+      const tile = board.flat()[breakAt?.index];
+      result = tile?.kind === 'switch' && !closed ? '开关断开，合上开关再检测。' : '回路不通。';
+      result += breakAt ? ' 从电池正极找到的首个断点：第 ' + (Math.floor(breakAt.index / width) + 1) +
+        ' 行、第 ' + (breakAt.index % width + 1) + ' 列，标有 ×。' : ' 请检查是否经过所有灯泡。';
     }
     draw(lit ? '.circuit-status' : '[data-circuit-test]');
   }
   function draw(focus) {
     const {board} = circuitLevels[level], best = getBest(level);
-    const {lit,active} = readCircuit(board,rotations,closed), showLit = lit && !!result;
+    const {lit,active,breakAt} = readCircuit(board,rotations,closed), showLit = lit && !!result;
     panel.replaceChildren(
       el('p',null,'转动导线，合上开关，让电池两极经过所有灯泡连成闭合回路。用触控或 Tab 和空格操作。'),
       picker('难度',Object.entries(circuitLevels).map(([id,{name}]) => [id,name]),level,value => {
@@ -94,11 +96,14 @@ export function mount(container,ui) {
           if (!tile) return el('span',{class:'circuit-gap','aria-hidden':true});
           const ports = portsAt(tile,rotations[index]);
           const name = tileNames[tile.kind] + (tile.kind === 'switch' ? (closed ? '已合上' : '已断开') : '');
-          const attrs = {class:'circuit-tile' + (showLit && active.has(index) ? ' powered' : ''),
-            'aria-label':name + '，接口朝' + ports.map(port => names[port]).join('、'),
+          const broken = !!result && breakAt?.index === index;
+          const attrs = {class:'circuit-tile' + (showLit && active.has(index) ? ' powered' : '') + (broken ? ' circuit-break' : ''),
+            'aria-label':name + '，接口朝' + ports.map(port => names[port]).join('、') + (broken ? '，断点在' + names[breakAt.port] + '侧' : ''),
             'data-circuit-tile':index,'aria-pressed':tile.kind === 'switch' ? String(closed) : null};
           const symbol = {battery:'+ −',lamp:showLit ? '☀' : '○',switch:closed ? '●' : '／'}[tile.kind];
-          const drawing = [ports.map(port => el('span',{class:'circuit-port port-' + port,'aria-hidden':true})),
+          const drawing = [ports.map(port => el('span',{class:'circuit-port port-' + port + (broken && breakAt.port === port ?
+            ' broken-port' : ''),'aria-hidden':true})),
+            broken ? el('span',{class:'circuit-break-mark','aria-hidden':true},'×') : null,
             ...(symbol ? [el('span',{class:'circuit-part','aria-hidden':true},symbol)] : [])];
           return tile.kind === 'wire' || tile.kind === 'switch' ? button(drawing,() => change(tile,index),attrs) :
             el('span',{...attrs,tabindex:'0',role:'img'},drawing);
