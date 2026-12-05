@@ -173,6 +173,26 @@ test('迷宫方向不泄露正确答案，三次猜错即告负',() => {
   assert.equal(engine.summary().winner,1);
 });
 
+test('迷宫选岔路不能绕题，地图只排除一次错项，补给恢复一次机会',() => {
+  const mapped = game('maze'), supplied = game('maze');
+  for (const engine of [mapped,supplied]) {
+    play(engine,0,200);
+    assert.deepEqual(engine.forkOptions(0),['supply','map']);
+    engine.selectFork(0,engine === mapped ? 'map' : 'supply');
+    play(engine,0,300,false);
+    assert.equal(engine.state[0].progress,1);
+    assert.equal(engine.state[0].lives,2);
+    play(engine,0,400);
+    assert.equal(engine.state[0].progress,2);
+  }
+  const {available,answer} = mapped.players[0].question;
+  assert.equal(available.length,3);
+  assert.ok(available.includes(answer));
+  play(mapped,0,500);
+  assert.equal(mapped.players[0].question.available,undefined);
+  assert.equal(supplied.state[0].lives,3);
+});
+
 test('快问快答暂停时停止计时，并按答对数决胜',() => {
   const engine = game('blitz');
   play(engine,0,200);
@@ -212,6 +232,20 @@ test('棋盘答对才掷骰，最后一步不会越过终点',() => {
   for (let i = 0; i < 3; i++) play(engine,0,400 + i);
   assert.equal(engine.summary().winner,0);
   assert.equal(engine.summary().players[0].progress,15);
+});
+
+test('棋盘答对才消耗岔路，快线和补给格效果分别生效',() => {
+  const engine = game('board');
+  play(engine,0,200);
+  engine.selectFork(0,'fast');
+  play(engine,0,300,false);
+  assert.equal(engine.state[0].progress,4);
+  assert.deepEqual(engine.forkOptions(0),['steady','fast']);
+  play(engine,0,400);
+  assert.equal(engine.state[0].roll,6);
+  assert.equal(engine.state[0].boardBonus,1);
+  assert.equal(engine.state[0].progress,11);
+  assert.deepEqual(engine.forkOptions(0),[]);
 });
 
 test('气球爆破连续答对三次得双倍分，错答后重新累计，在局时结束时结算',() => {

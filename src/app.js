@@ -4,7 +4,7 @@ import {allLists, badges, dayKey, deleteList, exportLists, fundAtlas, getArenaSe
   importLists, parseWords, putArenaSession, putSettings, recordLearningBest, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, explainQuestion, mathFormats, practiceSummary, questionKey, usesNumbers} from './practice.js';
-import {boardRoute, games, SideGame, mazeRoute, snakeRoute, warmupRules} from './games.js';
+import {boardEffect, boardRoute, games, SideGame, mazeBranch, mazeRoute, snakeRoute, warmupRules} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
 import {portrait} from './portraits.js';
 
@@ -824,6 +824,8 @@ function gameBoard(match,engine) {
   const board = el('section',{class:mode === 'board' ? 'game-board' : 'game-board game-' + mode,'aria-label':games[mode].name});
   const clock = el('strong',{class:'game-clock'});
   const compactClock = el('strong',{class:'game-clock compact-clock'});
+  const forkLabels = {maze:{supply:'补给 · +1 机会',map:'地图 · 少 1 选项'},
+    board:{steady:'稳路 · 2–4 格',fast:'快线 · 1 或 6 格'}};
   const scenes = engine.state.map((state,i) => {
     const detail = el('span',{class:'game-progress'});
     const manual = !match.bot || i === 0;
@@ -836,18 +838,21 @@ function gameBoard(match,engine) {
       mode === 'runner' ? Array.from({length:engine.target + 1},(_,i) => el('span',null,i === engine.target ? '旗' :
         i === 0 ? '始' : i % 4 === 0 ? '★' : '▴')) :
       mode === 'board' ? boardRoute.map(([x,y],i) => el('span',{
-        style:'grid-column:' + (x + 1) + ';grid-row:' + (y + 1),
-      },i === 0 ? '始' : i === engine.target ? '终' : i)) :
+        style:'grid-column:' + (x + 1) + ';grid-row:' + (y + 1),class:boardEffect(i) ? 'board-bonus' : '',
+      },i === 0 ? '始' : i === engine.target ? '终' : boardEffect(i) ? '+1' : i)) :
       Object.hasOwn(totals,mode) ? Array.from({length:engine.target},() => el('span')) : [];
     const marker = el('span',{class:'game-marker'},mode === 'jump' ? '🐸' : '🏎️');
     const stackGuide = mode === 'stack' ? el('strong',{class:'stack-guide'}) : null;
     const stackChoices = mode === 'stack' && manual ? ['左','中','右'].map((name,j) =>
       button(name,() => engine.selectStack(i,j - 1),{'aria-label':'方块落在' + name + '侧'})) : [];
+    const forkButtons = manual ? Object.entries(forkLabels[mode] ?? {}).map(([choice,label]) =>
+      button(label,() => engine.selectFork(i,choice),{'data-fork':choice})) : [];
+    const fork = forkButtons.length ? el('div',{class:'route-fork',hidden:true},forkButtons) : null;
     for (const cell of cells) field.append(cell);
     if (mode === 'jump' || mode === 'race') field.append(marker);
-    return {state,detail,field,cells,marker,stackGuide,stackChoices,manual,panel:el('div',{class:'game-lane'},
+    return {state,detail,field,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons,panel:el('div',{class:'game-lane'},
       el('strong',null,match.names[i]),detail,mode === 'tug' || engine.duration ? null : field,stackGuide,
-      stackChoices.length ? el('div',{class:'stack-choices'},stackChoices) : null)};
+      stackChoices.length ? el('div',{class:'stack-choices'},stackChoices) : null,fork)};
   });
   const rope = el('div',{class:'game-rope','aria-hidden':true},el('span',null,'🚩'));
   const ropeStatus = el('strong',{class:'rope-status',role:'status'});
@@ -874,7 +879,7 @@ function gameBoard(match,engine) {
       rope.classList.toggle('rope-highlight',point || engine.tugReversal);
       if (ropeStatus.textContent !== text) ropeStatus.textContent = text;
     }
-    for (const [i,{state,detail,cells,marker,stackGuide,stackChoices,manual}] of scenes.entries()) {
+    for (const [i,{state,detail,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons}] of scenes.entries()) {
       const {progress,lives,opened} = state;
       const {phase,feedback} = engine.players[i];
       detail.textContent = mode === 'snake' ? (progress + 1) + ' / ' + (engine.target + 1) + ' 节' :
@@ -883,14 +888,25 @@ function gameBoard(match,engine) {
           engine.players[i].combo >= 3 ? ' · +2（连击奖励）' : ' · +1（答对）' : '') :
         mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' +
           (progress < engine.target && lives ? ' · 答对跳 ' + engine.nextStride(i) + ' 步' : '') :
-        mode === 'maze' ? progress + ' / ' + engine.target + ' 路口 · 剩余 ' + lives + ' 次机会' :
+        mode === 'maze' ? progress + ' / ' + engine.target + ' 路口 · 剩余 ' + lives + ' 次机会' +
+          (progress === 2 && state.mazeRoute === 'map' ? ' · 地图排除一项' : '') :
+        mode === 'runner' ? progress + ' / ' + engine.target + ' 格' +
+          (progress < engine.target ? ' · 前方：' + (progress + 1 === engine.target ? '终点' :
+            (progress + 1) % 4 === 0 ? '检查点' : '跨栏') : ' · 到达终点') :
         mode === 'race' ? progress + '%' + (progress < engine.target ? engine.nextStride(i) === engine.target - progress ?
           ' · 冲刺！答对即到终点' : ' · 答对前进 ' + engine.nextStride(i) + '%' : '') :
         mode === 'dig' ? progress + ' / 3 宝石' :
         engine.duration ? progress + ' 分' : Object.hasOwn(totals,mode) ? progress + ' / ' + engine.target + ' ' + totals[mode] +
-          (mode === 'board' && state.roll ? ' · 🎲 ' + state.roll + ' 点' : '') +
+          (mode === 'board' && state.roll ? ' · 🎲 ' + state.roll + ' 点' + (state.boardBonus ? ' · 补给 +1 格' : '') : '') +
           (mode === 'fish' && feedback ? feedback.correct ? ' · 咬钩！' : ' · 空竿' : '') :
           Math.max(0,(i === 0 ? -1 : 1) * engine.pull) + ' / 5';
+      if (fork) {
+        fork.hidden = !engine.forkOptions(i).length;
+        for (const btn of forkButtons) {
+          btn.setAttribute('aria-pressed',state.forkChoice === btn.dataset.fork);
+          btn.disabled = phase !== 'answering' || engine.status !== 'fighting';
+        }
+      }
       if (mode === 'snake') {
         const body = Array.from({length:progress + 1},(_,step) => snakeRoute[(state.head - step + snakeRoute.length) % snakeRoute.length]);
         for (const [index,cell] of cells.entries()) {
@@ -901,11 +917,17 @@ function gameBoard(match,engine) {
         for (const [index,cell] of cells.entries()) {
           cell.classList.toggle('scored',index <= state.checkpoint);
           cell.classList.toggle('runner-at',index === progress);
+          cell.classList.toggle('runner-next',index === progress + 1);
         }
       } else if (mode === 'maze') {
-        for (const [step,[x,y]] of mazeRoute.entries()) {
-          const cell = cells[y * 4 + x];
-          cell.classList.toggle('visited',step <= progress);
+        const route = mazeRoute.map(([x,y],step) => {
+          const [col,row] = step === 2 && state.mazeRoute === 'map' ? mazeBranch : [x,y];
+          return row * 4 + col;
+        });
+        for (const [index,cell] of cells.entries()) {
+          const step = route.indexOf(index);
+          cell.classList.toggle('maze-fork-tile',progress === 1 && (step === 2 || index === mazeBranch[1] * 4 + mazeBranch[0]));
+          cell.classList.toggle('visited',step >= 0 && step <= progress);
           cell.classList.toggle('at',step === progress);
           cell.classList.toggle('exit',step === engine.target);
         }
@@ -1083,6 +1105,7 @@ function battle(screen) {
     const shield = el('span',{class:'shields'});
     const combo = el('span',{class:'combo'});
     const feedback = el('p',{class:'feedback','aria-live':'polite'});
+    const runnerMove = game === 'runner' ? el('p',{class:'runner-move',hidden:true,'aria-live':'polite'}) : null;
     const prompt = el('div',{class:game === 'match' ? 'prompt pair-prompts' : 'prompt'});
     const clock = el('span',{class:'clock'});
     const retry = el('span',{class:'retry'});
@@ -1102,10 +1125,10 @@ function battle(screen) {
       el('div',{class:'fighter-header'},art,el('div',{class:'fighter-meta'},
         el('h2',null,match.names[side]),el('span',null,hero.name),mini ? null : el('div',{class:'hp',role:'meter','aria-label':'生命值','aria-valuemin':0,'aria-valuemax':maxHp},hp,hpLabel),
         el('div',{class:'fighter-tags'},mini ? null : shield,combo))),
-      el('section',{class:'question'},el('div',{class:'question-meta'},retry,clock),prompt,choices,keypad,feedback),
+      el('section',{class:'question'},el('div',{class:'question-meta'},retry,clock),prompt,choices,keypad,feedback,runnerMove),
       el('div',{class:'fighter-foot'},mini ? null : superMove,guide));
     return {panel,art,hp,hpLabel,shield,combo,feedback,prompt,clock,retry,choices,options,
-      keypad,numberInput,numberButtons,guide,superMove,question:null,phase:null};
+      keypad,numberInput,numberButtons,guide,superMove,runnerMove,question:null,phase:null};
   });
   const bar = el('header',{class:'bar battle-bar'},pauseButton,
     timedDuel ? scene.compactClock : null,
@@ -1169,7 +1192,7 @@ function battle(screen) {
           if (sceneChoices) option.replaceChildren(el('span',{class:'scene-option-label'},q.options[j]));
           else option.textContent = q.options[j];
           option.className = q.mode === 'en2pic' ? 'picture' : isSubject ? 'subject-option' : '';
-          if (q.available) option.hidden = !q.available.includes(j);
+          option.hidden = !!q.available && !q.available.includes(j);
           if (directions) {
             option.dataset.direction = directions[j];
           }
@@ -1180,6 +1203,16 @@ function battle(screen) {
       if (ui.phase !== player.phase || q !== ui.drawnQuestion) {
         ui.phase = player.phase;
         ui.drawnQuestion = q;
+        if (ui.runnerMove) {
+          ui.runnerMove.hidden = !player.feedback;
+          if (player.feedback) {
+            const {advance} = engine.state[i];
+            ui.runnerMove.textContent = player.feedback.correct ?
+              (player.combo >= 3 ? '连击冲刺' : '跨过障碍') + '，前进 ' + advance + ' 格' :
+              (player.feedback.choice == null ? '来不及跨越' : '撞上障碍') +
+              (advance ? '，退后 1 格' : '，留在检查点');
+          }
+        }
         if (player.feedback) {
           ui.feedback.replaceChildren(...(player.feedback.correct ? ['答对！'] : [
             (player.feedback.choice === null ? '上次作答超时' : game === 'match' ? '配对不符，原卡保留' : '上次作答错误') +

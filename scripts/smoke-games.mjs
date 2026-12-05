@@ -1421,6 +1421,20 @@ async function check(name,[width,height,mobile],browser) {
         assert.equal(await evaluate(() => Array.from(document.querySelector('.game-jump .game-field').children).findIndex(cell => cell.classList.contains('jump-landing'))),3);
       }
       if (mode === 'race') assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/答对前进 12%/);
+      if (mode === 'runner') {
+        assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/前方：跨栏/);
+        assert.match(await evaluate(() => document.querySelector('.side-0 .runner-move').textContent),/前进 1 格/);
+      }
+      if (mode === 'board') assert.equal(await evaluate(() => document.querySelectorAll('.board-track .board-bonus').length),4);
+      if (mode === 'maze') {
+        await wait(buttonFor,0,true);
+        await use('.game-lane:first-child [data-fork=map]',controlMethod);
+        assert.ok(await perform(0,true,'keyboard'));
+        await wait(() => document.querySelector('.game-progress').textContent.includes('地图排除一项'));
+        await wait(() => document.querySelectorAll('.side-0 .options button[hidden]').length === 1);
+        assert.ok(await perform(0,true,'keyboard'));
+        await wait(() => document.querySelectorAll('.side-0 .options button:not(:disabled)').length === 4);
+      }
       if (mode === 'tug') {
         assert.match(await evaluate(() => document.querySelector('.rope-status').textContent),/中线/);
         await wait(buttonFor,1,true);
