@@ -22,7 +22,7 @@ class Deck {
   turn = 0;
   constructor(words, config, rng) {
     this.words = distinct(words, key);
-    this.vocabulary = this.words.filter(item => questionGroup(item) === 'word');
+    this.vocabulary = this.words.filter(item => !item.kind);
     this.config = config;
     this.rng = rng;
     this.pictures = this.vocabulary.filter(pictogram);

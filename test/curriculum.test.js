@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {gradeStages, gradeSubjects, loadCurriculum, loadGrade} from '../src/curriculum.js';
+import {Battle} from '../src/engine.js';
+import {SideGame, games} from '../src/games.js';
+import {questionKey} from '../src/practice.js';
+import {getProgress, getRecords, getWrongBook, recordSolo} from '../src/storage.js';
+
+test('12 个年级的每个学科都有可答题库，并兼容所有玩法',async () => {
+  assert.deepEqual(gradeStages.flatMap(([,entries]) => entries),Array.from({length:12},(_,i) => i + 1));
+  for (const [grade,subjects] of Object.entries(gradeSubjects)) {
+    const pack = await loadGrade(grade);
+    assert.deepEqual(Object.keys(pack).sort(),[...subjects].sort(),grade);
+    for (const subject of subjects) {
+      const {items,units} = pack[subject];
+      assert.equal(new Set(items.map(questionKey)).size,items.length,grade + '.' + subject);
+      for (const item of items) {
+        assert.ok(units.includes(item.topic));
+        if (item.kind !== 'subject') continue;
+        assert.equal(new Set(item.options).size,4,item.prompt);
+        assert.ok(item.options.includes(item.answer),item.prompt);
+      }
+      const selected = await loadCurriculum(grade,subject,50);
+      for (const mode of Object.keys(games)) {
+        const config = {curriculum:true,mathFormat:'choice'};
+        const engine = mode === 'arena' ? new Battle(selected.items,config) : new SideGame(selected.items,config,null,mode);
+        engine.start(0);
+        assert.equal(engine.players[0].question.options.length,4);
+        assert.equal(engine.answer(0,engine.players[0].question.answer,100).type,'correct');
+      }
+    }
+  }
+  assert.equal(gradeSubjects[1].includes('word'),false);
+  assert.equal(gradeSubjects[2].includes('word'),false);
+  assert.equal(gradeSubjects[3].includes('word'),true);
+  await assert.rejects(loadCurriculum(2,'word'),/学科/);
+});
+
+test('二年级数学保留两位数加减并在后段加入表内乘除',async () => {
+  const early = await loadCurriculum(2,'math',1);
+  const middle = await loadCurriculum(2,'math',11);
+  const later = await loadCurriculum(2,'math',31);
+  const regroup = ({operation,terms:[a,b]}) => operation === '+' ? a % 10 + b % 10 >= 10 : a % 10 < b % 10;
+  assert.ok(early.items.every(item => item.terms.every(n => n >= 10 && n <= 99) && !regroup(item)));
+  assert.ok(middle.items.every(regroup));
+  assert.deepEqual(new Set(later.items.map(item => item.operation)),new Set(['+','−','×','÷']));
+});
+
+test('二年级旧存档迁移，不与别的年级或学科串档，平局单独统计',async () => {
+  const {items:[word]} = await loadGrade(2).then(pack => pack.chinese);
+  const bot = {id:'test'};
+  const summary = {winner:0,players:[{missed:[word]}]};
+  recordSolo({arena:'chinese',kind:'campaign',level:3},summary,2);
+  recordSolo({arena:'chinese',kind:'bot',bot},summary,0);
+  assert.deepEqual(getProgress('2.chinese'),{unlocked:4,stars:{3:2}});
+  assert.equal(getWrongBook('2.chinese')[0].wrong,2);
+  assert.deepEqual(getRecords('2.chinese').test,{wins:1,losses:0});
+  recordSolo({saveKey:'2.chinese',kind:'bot',bot},{...summary,winner:null},0);
+  assert.deepEqual(getRecords('2.chinese').test,{wins:1,losses:0,ties:1});
+  assert.equal(getRecords('chinese').test.ties,undefined);
+  assert.equal(getProgress('1.chinese').unlocked,1);
+  assert.equal(getProgress('2.math').unlocked,1);
+});

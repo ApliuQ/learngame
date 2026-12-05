@@ -1,6 +1,7 @@
 import {builtins, defaultConfig, difficulties, grades, heroes, modeLabels} from './data.js';
 import {levelCount} from './engine.js';
 import {arenas, mathFormats, questionKey} from './practice.js';
+import {curriculumKey, validCurriculum} from './curriculum.js';
 
 const prefix = 'word-arena.sync.';
 const memory = new Map();
@@ -110,12 +111,24 @@ export function importLists(text) {
 }
 export const exportLists = () => JSON.stringify({app:'word-arena',version:1,exportedAt:Date.now(),lists:userLists()},null,2);
 
-const arenaKey = (name, arena) => Object.hasOwn(arenas,arena) && arena !== 'word' ? arena + '.' + name : name;
+const legacySubjects = new Set(['math','chinese','science','civics','music','art']);
+function arenaKey(name, arena = 'word') {
+  const [grade,subject] = arena.split('.');
+  if (validCurriculum(grade,subject)) {
+    const key = curriculumKey(grade,subject) + '.' + name;
+    if (grade === '2' && legacySubjects.has(subject) && read(key,null) === null) {
+      const previous = read(subject + '.' + name,null);
+      if (previous !== null) write(key,previous);
+    }
+    return key;
+  }
+  return Object.hasOwn(arenas,arena) && arena !== 'word' ? arena + '.' + name : name;
+}
 export const getProgress = arena => read(arenaKey('campaign',arena),{unlocked:1,stars:{}});
 export const getWrongBook = arena => read(arenaKey('wrongbook',arena),[]);
 export const getRecords = arena => read(arenaKey('records',arena),{});
 export function recordSolo(battle, summary, stars) {
-  const {arena} = battle;
+  const arena = battle.saveKey ?? battle.arena;
   const book = new Map(getWrongBook(arena).map(w => [questionKey(w),w]));
   const players = battle.kind === 'human' ? summary.players : summary.players.slice(0,1);
   for (const word of players.flatMap(player => player.missed)) {
@@ -125,8 +138,9 @@ export function recordSolo(battle, summary, stars) {
   write(arenaKey('wrongbook',arena),[...book.values()].slice(-500));
   if (battle.kind === 'bot') {
     const all = getRecords(arena), id = battle.bot.id;
-    const record = all[id] || {wins:0,losses:0};
-    record[summary.winner === 0 ? 'wins' : 'losses']++;
+    const record = {wins:0,losses:0,...all[id]};
+    const outcome = summary.winner === null ? 'ties' : summary.winner === 0 ? 'wins' : 'losses';
+    record[outcome] = (record[outcome] || 0) + 1;
     write(arenaKey('records',arena),{...all,[id]:record});
   } else if (battle.kind === 'campaign' && stars > 0) {
     const progress = getProgress(arena), level = battle.level;
