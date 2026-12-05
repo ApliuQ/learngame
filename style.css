@@ -145,6 +145,10 @@ textarea { resize:vertical; min-height:12rem; }
 .word-preview { overflow:auto; max-height:24rem; }
 .word-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; align-items:center; gap:.5rem; padding:.24rem .35rem; border-bottom:1px solid #53618b55; overflow-wrap:anywhere; }
 .word-row button { min-width:44px; }
+.review-explanation { grid-column:1 / -1; color:var(--ink); }
+.review-explanation summary { width:fit-content; min-height:2rem; cursor:pointer; }
+.review-explanation summary:focus-visible { outline:3px solid var(--cyan); outline-offset:2px; }
+.review-explanation p { margin:.35rem 0; }
 .error { color:#ff9eaa; }
 dialog { max-width:min(90vw,46rem); max-height:88vh; color:var(--ink); background:var(--panel); border:1px solid var(--edge); border-radius:18px; padding:1.4rem; }
 dialog::backdrop { background:#070923b8; }

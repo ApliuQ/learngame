@@ -218,6 +218,8 @@ function home(screen) {
   };
   const gamesMenu = () => {
     const best = getBestScores(saveKey());
+    const book = getWrongBook(saveKey());
+    const bookTitle = customWords() ? '错词本' : '错题本';
     const date = dayKey(), dailyGames = ['blitz','fish','jump','match','board','stack','shoot'];
     const day = Math.floor(Date.UTC(...date.split('-').map((part,i) => Number(part) - Number(i === 1))) / 86400000);
     const dailyGame = dailyGames[(day % dailyGames.length + dailyGames.length) % dailyGames.length];
@@ -231,6 +233,7 @@ function home(screen) {
         button('双人对战',() => start('human'),{class:'primary'}),
         button('挑战电脑',() => start('bot')),
         button('单人闯关',() => {campaignPage = -1; go('levels');}),
+        button(bookTitle + ' ' + book.length,() => wrongBook(book,bookTitle)),
         button('每日挑战 · ' + (profile.daily === date ? '已完成' : games[dailyGame].name),() => {
           game = dailyGame;
           const selected = customWords() ? listFor(settings.listId) : null;
@@ -492,19 +495,24 @@ function reviewRow(item, note) {
   const isSubject = item.kind === 'subject';
   return el('div',{class:'word-row'},el('strong',null,isMath ? item.expression + ' =' : isSubject ? item.prompt : item.en),
     el('span',null,(isMath ? item.result : isSubject ? item.answer : item.zh) + note),
-    isMath || isSubject ? null : button('🔊',() => speak(item.en),{'aria-label':'朗读 ' + item.en}));
+    isMath || isSubject ? null : button('🔊',() => speak(item.en),{'aria-label':'朗读 ' + item.en}),
+    el('details',{class:'review-explanation'},
+      el('summary',null,'查看解析'),
+      el('p',null,explainQuestion({word:item}))));
 }
 function wrongBook(words,title) {
   const sorted = [...words].sort((a,b) => b.wrong - a.wrong || questionKey(a).localeCompare(questionKey(b)));
   dialog(title + '（' + words.length + ' 个）',body => {
     const content = el('div',{class:'word-preview'});
     const nav = el('div',{class:'actions'});
-    const draw = (page = 0) => {
+    const draw = (page = 0, focus = null) => {
       const size = 8, pages = Math.max(1,Math.ceil(sorted.length / size));
       content.replaceChildren(...(sorted.length ? sorted.slice(page * size,(page + 1) * size).map(word =>
         reviewRow(word,' · 错 ' + word.wrong + ' 次')) : ['还没有记录，继续保持！']));
-      nav.replaceChildren(button('上一页',() => draw(page - 1),{disabled:page === 0}),
-        '第 ' + (page + 1) + ' / ' + pages + ' 页',button('下一页',() => draw(page + 1),{disabled:page + 1 === pages}));
+      const previous = button('上一页',() => draw(page - 1,'previous'),{disabled:page === 0});
+      const next = button('下一页',() => draw(page + 1,'next'),{disabled:page + 1 === pages});
+      nav.replaceChildren(previous,el('span',{role:'status'},'第 ' + (page + 1) + ' / ' + pages + ' 页'),next);
+      if (focus) (focus === 'previous' && !previous.disabled || next.disabled ? previous : next).focus();
     };
     body.append(el('p',{class:'muted'},'答错或超时的题记在这里，错得多的排前面。'),content,nav);
     draw();

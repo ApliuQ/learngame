@@ -140,6 +140,13 @@ async function check(name,[width,height,mobile],browser) {
         await delay(725);
       }
       await wait(() => document.querySelector('.result-title h2')?.textContent);
+      if (round === 0) {
+        assert.match(await evaluate(() => {
+          const details = document.querySelector('.stats .review-explanation');
+          details.querySelector('summary').click();
+          return details.open ? details.querySelector('p').textContent : '';
+        }),/验算|按算式计算/);
+      }
       await send('Page.navigate',{url:origin + '/?regression=after-' + mode + '#home' + args});
       await wait(() => document.querySelector('.game-picker'));
       await send('Page.reload',{ignoreCache:true});
@@ -154,6 +161,15 @@ async function check(name,[width,height,mobile],browser) {
       assert.ok(saved.wrong > 0);
       assert.equal(saved.entries,round + 1);
       assert.match(saved.card,new RegExp('最佳成绩：' + saved.best + '(?!\\d)'));
+      if (round === 0) {
+        assert.match(await evaluate(() => {
+          [...document.querySelectorAll('.home-actions button')].find(button =>
+            button.textContent.startsWith('错题本')).click();
+          const details = document.querySelector('dialog[open] .review-explanation');
+          details.querySelector('summary').click();
+          return details.open ? details.querySelector('p').textContent : '';
+        }),/验算|按算式计算/);
+      }
       console.log(name + ' · ' + mode + '：触控、键盘、截图、结算、重载存档正常');
     }
     assert.deepEqual(cdp.errors,[]);
