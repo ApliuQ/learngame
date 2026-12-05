@@ -90,6 +90,7 @@ function buttonFor(side,correct) {
 
 async function checkClassroom(name,cdp) {
   const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   await send('Page.navigate',{url:origin + '/?classroom-regression#classroom?grade=2&subject=math&unit=' + encodeURIComponent('表内除法')});
   await wait(() => document.querySelector('.classroom-settings'));
   await evaluate(() => {
@@ -98,8 +99,22 @@ async function checkClassroom(name,cdp) {
       controls[index].value = value;
       controls[index].dispatchEvent(new Event('change'));
     }
-    document.querySelector('.classroom-content .primary').click();
   });
+  await use('[data-classroom-start]',method);
+  const heading = () => document.querySelector('.learning-session-body h2').textContent;
+  const pressAnswer = async index => {
+    const key = 'asdf'[index], code = 'Key' + key.toUpperCase();
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+  };
+  await pressAnswer(0);
+  await use('.learning-session-body .primary',method);
+  await checkPracticeSession(cdp,use,method,heading,'一队 作答 · 第 1 / 4 题',name);
+  await use('[data-session-pause]',method);
+  await pressAnswer(0);
+  assert.equal(await evaluate(() => !!document.querySelector('.classroom-feedback')),false);
+  await use('[data-session-resume]',method);
+  assert.ok(await evaluate(() => [...document.querySelectorAll('.classroom-scores li')].every(node => node.textContent.endsWith('0 分'))));
   const viewport = await send('Page.getLayoutMetrics');
   for (let turn = 0; turn < 4; turn++) {
     const {label,index} = await evaluate(turn => {
@@ -140,7 +155,21 @@ async function checkClassroom(name,cdp) {
     await evaluate(() => document.querySelector('.classroom-content .primary').click());
   }
   assert.equal(await evaluate(() => document.querySelector('.classroom-content > p').textContent),'一队、二队、三队并列');
-  console.log(name + ' · classroom：选单元、四队轮流、触控、键盘、截图和并列结算正常');
+  await use('[data-classroom-replay]',method);
+  assert.equal(await evaluate(heading),'一队 作答 · 第 1 / 4 题');
+  await use('.screen-classroom header button:first-child',method);
+  await wait(() => document.querySelector('.screen-home'));
+  await send('Page.navigate',{url:origin + '/?classroom-small#classroom?grade=2&subject=science&unit=' + encodeURIComponent('四季变化')});
+  await wait(() => document.querySelector('.classroom-settings'));
+  await evaluate(() => {
+    const count = document.querySelectorAll('.classroom-settings select')[2];
+    count.value = '30';
+    count.dispatchEvent(new Event('change'));
+  });
+  assert.match(await evaluate(() => document.querySelector('.classroom-content [role=status]').textContent),/实际使用 12 题/);
+  await use('[data-classroom-start]',method);
+  assert.equal(await evaluate(heading),'一队 作答 · 第 1 / 12 题');
+  console.log(name + ' · classroom：选单元、四队轮流、触控、键盘、截图、暂停、重开、并列结算、返回和少量题库正常');
 }
 
 async function checkTwentyFour(name,cdp) {
@@ -911,6 +940,25 @@ async function check(name,[width,height,mobile],browser) {
       };
       assert.ok(await perform(0,false,'keyboard'));
       await wait(() => document.querySelector('.side-0 .explanation')?.textContent);
+      const {use} = practiceControls(cdp);
+      const controlMethod = name === 'phone' ? 'touch' : 'keyboard';
+      await use('.battle-bar > button:first-child',controlMethod);
+      const pausedPrompt = await evaluate(() => document.querySelector('.side-0 .prompt').textContent);
+      await use('[data-battle-restart]',controlMethod);
+      await use('[data-battle-cancel]',controlMethod);
+      assert.equal(await evaluate(() => document.querySelector('.battle-content').inert),true);
+      assert.equal(await evaluate(() => document.querySelector('.side-0 .prompt').textContent),pausedPrompt);
+      await use('[data-battle-resume]',controlMethod);
+      assert.equal(await evaluate(() => document.querySelector('.battle-content').inert),false);
+      if (round === 0) {
+        await use('.battle-bar > button:first-child',controlMethod);
+        await use('[data-battle-restart]',controlMethod);
+        await use('[data-battle-confirm]',controlMethod);
+        await wait(buttonFor,0,false);
+        assert.equal(await evaluate(() => !!document.querySelector('.side-0 .explanation')),false);
+        assert.ok(await perform(0,false,'keyboard'));
+        await wait(() => document.querySelector('.side-0 .explanation')?.textContent);
+      }
       assert.ok(await perform(1,false,'touch'));
       await wait(() => document.querySelector('.side-1 .explanation')?.textContent);
       await wait(buttonFor,0,true);
