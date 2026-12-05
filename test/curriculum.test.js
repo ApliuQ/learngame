@@ -282,6 +282,7 @@ test('八年级补编题库各有至少百题，覆盖本年级核心主题',asy
     ['russian','运动与爱好','играть на гитаре','弹吉他'],
     ['history','近代不平等条约','第一次鸦片战争后签订，规定割香港岛给英国','《南京条约》'],
     ['biology','人体对外界环境的感知','耳中接收空气振动并随之振动的薄膜','鼓膜'],
+    ['chinese','新闻阅读','正文开头用一两句交代事件的主要事实','导语'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(8,subject);
