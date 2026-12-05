@@ -262,6 +262,7 @@ test('七年级的补编题库各有至少百题，覆盖本年级核心主题',
     ['civics','正确认识自我','同一件事收到同学和老师不同的意见','听取双方的看法，再结合事实判断'],
     ['japanese','平假名与片假名','か','カ'],
     ['music','速度术语','渐慢','ritardando'],
+    ['russian','在哪里与去哪里','Анна идёт (в школу).','去学校'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(7,subject);
