@@ -452,6 +452,15 @@ test('高一生物学有至少百题，覆盖分子与细胞及遗传与进化',
     '选该物质进出膜的方式：细胞膜上的钠钾泵消耗 ATP，将钠离子逆浓度梯度运出')?.answer,'主动运输');
 });
 
+test('高一通用技术有至少百题，涵盖技术与设计必修两册',async () => {
+  const {items,units} = await loadCurriculum(10,'tech');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('人机关系'));
+  assert.equal(items.find(item => item.topic === '控制与设计' && item.prompt ===
+    '选与所述控制环节对应的元件或信号：浇水后再次测得湿度并将结果送回控制器')?.answer,'反馈信号');
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
