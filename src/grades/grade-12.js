@@ -2,8 +2,9 @@ import {defineGrade} from './builder.js';
 import {mathBank} from './math.js';
 import {extendPhysics} from './physics.js';
 import {extendChemistry} from './chemistry.js';
+import {extendInformation} from './information.js';
 
-export default extendChemistry(12,extendPhysics(12,defineGrade(12,{
+export default extendInformation(12,extendChemistry(12,extendPhysics(12,defineGrade(12,{
   chinese:[["文学阅读与写作","选择与描述对应的选项","激烈冲突推动情节发展|戏剧冲突;并列意象在同一主题下连续展开|意象组合;情节先出现结局再说明起因|倒叙;人物所说与观众所知存在反差|戏剧反讽","选择最符合的描述"]],
   word:[
     ["Environmental protection","选中文意思","emission|排放;conservation|保护;sustainable|可持续的;habitat|栖息地;recycle|回收利用","选择对应的词语"],
@@ -26,4 +27,4 @@ export default extendChemistry(12,extendPhysics(12,defineGrade(12,{
   pe:[["专项体育与评价","选择与描述对应的选项","短跑训练合理替代长时间最大强度冲刺|间歇训练;调整计划以应对效果停滞|周期安排;连续用统一量表记录动作质量|过程评价;按项目规则检查运动装备并排除隐患|运动风险管理","选择最符合的描述"]],
   russian:[["文化与社会","选中文意思","история|历史;культура|文化;общество|社会;наука|科学;литература|文学","选择对应的词语"]],
   japanese:[["社会与科技","选中文意思","環境（かんきょう）|环境;文化（ぶんか）|文化;科学（かがく）|科学;技術（ぎじゅつ）|技术;社会（しゃかい）|社会","选择对应的词语"]],
-},{math:mathBank(12)})));
+},{math:mathBank(12)}))));

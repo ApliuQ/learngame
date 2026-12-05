@@ -71,6 +71,20 @@ test('初高中物理、化学题库包含多个计算主题与正确的数值�
   assert.equal(chemistry.find(item => item.id === 'chemistry:水溶液中的离子反应与平衡:0').answer,'5 mL');
 });
 
+test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
+  const samples = [
+    [10,'数字化与编码','16'],
+    [11,'数据与数据结构','5'],
+    [12,'开源硬件项目设计','500 毫秒'],
+  ];
+  for (const [grade,topic,answer] of samples) {
+    const {units,items} = await loadCurriculum(grade,'it');
+    assert.ok(items.length >= 100);
+    assert.ok(units.includes(topic),topic);
+    assert.equal(items.find(item => item.id === 'it:' + topic + ':0').answer,answer);
+  }
+});
+
 test('二年级旧存档迁移，不与别的年级或学科串档，平局单独统计',async () => {
   const {items:[word]} = await loadGrade(2).then(pack => pack.chinese);
   const bot = {id:'test'};

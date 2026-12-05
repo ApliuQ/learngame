@@ -2,8 +2,9 @@ import {defineGrade} from './builder.js';
 import {mathBank} from './math.js';
 import {extendPhysics} from './physics.js';
 import {extendChemistry} from './chemistry.js';
+import {extendInformation} from './information.js';
 
-export default extendChemistry(10,extendPhysics(10,defineGrade(10,{
+export default extendInformation(10,extendChemistry(10,extendPhysics(10,defineGrade(10,{
   chinese:[["文学阅读与写作","选择与描述对应的选项","诗词中寄托情思的具体形象|意象;借古事表达当下想法|用典;借景物写出心情|借景抒情;表面对话实有言外之意|含蓄","选择最符合的描述"]],
   word:[
     ["Travelling around","选中文意思","destination|目的地;accommodation|住处;transport|运输;journey|旅程;package tour|跟团旅游","选择对应的词语"],
@@ -26,4 +27,4 @@ export default extendChemistry(10,extendPhysics(10,defineGrade(10,{
   pe:[["健康与运动","选择与描述对应的选项","运动强度的常用监测指标|心率;逐渐提高身体活动水平的准备环节|热身;训练后低强度活动帮助过渡|整理活动;训练刺激应逐渐增加的原则|循序渐进","选择最符合的描述"]],
   russian:[["自我介绍","选中文意思","город|城市;страна|国家;язык|语言;семья|家庭;студент|大学生","选择对应的词语"]],
   japanese:[["日常问候","选中文意思","おはようございます|早上好;こんばんは|晚上好;ありがとうございます|谢谢;すみません|不好意思;はじめまして|初次见面","选择对应的词语"]],
-},{math:mathBank(10)})));
+},{math:mathBank(10)}))));
