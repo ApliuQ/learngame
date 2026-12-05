@@ -43,6 +43,8 @@ small,.muted { color:var(--muted); }
 .arena-picker button { display:grid; gap:.25rem; justify-items:center; align-content:center; min-height:6.8rem; }
 .arena-picker strong { font-size:clamp(.9rem,2vw,1.3rem); }
 .game-picker { margin-block:.6rem 1rem; }
+.game-best { font-weight:800; color:var(--gold); }
+.badges { padding-inline-start:1.3rem; }
 .curriculum-selection { margin-block:1.15rem; }
 .curriculum-selection h2 { margin-block:.6rem; }
 .screen-home .home-body h1 { font-size:clamp(2.8rem,8vw,6.2rem); }
@@ -191,6 +193,8 @@ dialog::backdrop { background:#070923b8; }
 .number-buttons button { padding:.15rem; font-size:clamp(.78rem,2vw,1.3rem); }
 .number-buttons button:last-child { background:#325c5d; }
 .feedback { color:#f2d984; min-height:1.4rem; margin:.3rem 0 0; }
+.explanation { display:block; font-size:.88em; color:var(--ink); }
+.combo { display:inline-block; color:var(--gold); font-weight:900; }
 .fighter-foot { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.25rem; }
 .super { color:var(--gold); border-color:#a48254; }
 .super:not(:disabled) { color:#261730; background:var(--gold); box-shadow:0 0 15px #f6bc63a0; }
@@ -214,12 +218,18 @@ dialog::backdrop { background:#070923b8; }
   .campaign-tools { flex-wrap:wrap; }
   .level-grid { grid-template-columns:repeat(2,1fr); }
   .fight-grid { gap:.3rem; }
+  .fight-grid.duel-bot { grid-template-columns:minmax(0,1fr); }
   .fighter { border-radius:9px; }
   .battle-bar { justify-content:center; }
   .home-decoration { opacity:.35; }
   .arena-picker { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.28rem; }
   .arena-picker button { padding:.4rem .15rem; }
   .arena-picker small { font-size:.68rem; }
+}
+@media (orientation:landscape) and (max-height:700px) {
+  .screen-battle .bar { margin-bottom:.5rem; }
+  .screen-battle .fighter { padding:.55rem; }
+  .screen-battle .options button { min-height:44px; }
 }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { transition:none !important; }

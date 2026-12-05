@@ -147,3 +147,17 @@ test('棋盘答对才掷骰，最后一步不会越过终点',() => {
   assert.equal(engine.summary().winner,0);
   assert.equal(engine.summary().players[0].progress,15);
 });
+
+test('小游戏按自定义局时或题量结算，使用玩法成绩而非生命值',() => {
+  const timed = new SideGame(words,{roundSeconds:20,feedbackMs:0},null,'blitz');
+  timed.start(0);
+  play(timed,1,100);
+  assert.equal(timed.remaining(19999),1);
+  assert.equal(timed.tick(20000)[0].type,'timeup');
+  assert.equal(timed.summary().winner,1);
+  const limited = new SideGame(words,{questionLimit:1,feedbackMs:0},null,'stack');
+  limited.start(0);
+  play(limited,0,100,false);
+  play(limited,1,200);
+  assert.equal(limited.summary().winner,1);
+});

@@ -178,6 +178,13 @@ export class Battle {
     other.hp += heal;
     return {type:timeout ? 'timeout' : 'wrong',side,heal};
   }
+  score(side) {
+    return this.players[side].hp;
+  }
+  finishByScore() {
+    const score = this.score(0) - this.score(1);
+    this.finish(score === 0 ? null : score > 0 ? 0 : 1);
+  }
   finish(winner) {
     this.winner = winner;
     this.status = 'ko';
@@ -195,7 +202,7 @@ export class Battle {
     return {side,damage,shield};
   }
   super(side, now) {
-    if (this.status !== 'fighting' || this.players[side]?.charge !== this.config.superCharge) return;
+    if (this.status !== 'fighting' || this.players[side]?.charge !== this.config.superCharge || this.players[side].phase === 'done') return;
     this.players[side].charge = 0;
     this.now = now;
     return {type:'super',...this.hit(side,this.config.superDamage,true)};
@@ -206,7 +213,11 @@ export class Battle {
     const events = [];
     for (const [side,player] of this.players.entries()) {
       if (this.status !== 'fighting') break;
-      if (player.phase === 'feedback' && now >= player.feedbackUntil) this.deal(side,now);
+      if (player.phase === 'feedback' && now >= player.feedbackUntil) {
+        if (this.config.questionLimit && player.correct + player.wrong + player.timeouts >= this.config.questionLimit) {
+          player.phase = 'done';
+        } else this.deal(side,now);
+      }
       else if (player.phase === 'answering') {
         let event;
         if (side === 1 && this.bot && now >= this.botAnswerAt &&
@@ -217,6 +228,10 @@ export class Battle {
         }
         if (event) events.push(event);
       }
+    }
+    if (this.status === 'fighting' && this.players.every(player => player.phase === 'done')) {
+      this.finishByScore();
+      events.push({type:'limit',side:0});
     }
     if (this.bot && now >= this.botSuperAt) {
       const event = this.super(1,now);

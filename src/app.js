@@ -1,9 +1,9 @@
-import {academies, difficulties, grades, heroes, modeLabels, pictogram} from './data.js';
+import {academies, difficulties, grades, heroes, modeLabels, pictogram, rewardHeroes} from './data.js';
 import {Battle, canPlay, earnedStars, levelCount, levelProfile} from './engine.js';
-import {allLists, deleteList, exportLists, getProgress, getRecords, getSettings, getWrongBook,
-  importLists, parseWords, putSettings, recordSolo, saveList, userLists} from './storage.js';
-import {play, setMuted, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
-import {arenas, mathFormats, practiceItems, practiceSummary, questionKey, usesNumbers} from './practice.js';
+import {allLists, badges, dayKey, deleteList, exportLists, getBestScores, getProfile, getProgress, getRecords, getSettings, getWrongBook,
+  importLists, parseWords, putSettings, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
+import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
+import {arenas, explainQuestion, mathFormats, practiceItems, practiceSummary, questionKey, usesNumbers} from './practice.js';
 import {subjectNames} from './subjects.js';
 import {boardRoute, games, SideGame, mazeChoices, mazeRoute} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
@@ -16,7 +16,8 @@ const screens = {home,setup,lists,levels,battle,result};
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];
 const filtered = filter => allLists().filter(list => filter === '全部' || (filter === '我的' ? !list.builtin : list.grade === filter));
-const heroFor = id => heroes.find(h => h.id === Number(id)) || heroes[0];
+const selectableHeroes = [...heroes,...rewardHeroes];
+const heroFor = id => selectableHeroes.find(h => h.id === Number(id)) || heroes[0];
 const pct = value => Math.round(value * 100) + '%';
 const recordLine = ({wins = 0,losses = 0,ties = 0} = {}) =>
   wins + ' 胜 ' + losses + ' 负' + (ties ? ' ' + ties + ' 平' : '');
@@ -85,7 +86,36 @@ function toolbar() {
     else stopMusic();
     music.textContent = settings.bgm ? '关音乐' : '开音乐';
   });
-  return el('div',{class:'tools'},mute,music,button('全屏',fullScreen));
+  return el('div',{class:'tools'},mute,music,button('全屏',fullScreen),route === 'home' ? button('设置',showSettings) : null);
+}
+function questionSettings() {
+  return [
+    picker('每方题目数量',[[0,'不限'],...[5,10,20,30].map(n => [n,String(n)])],
+      settings.config.questionLimit,value => config({questionLimit:Number(value)})),
+    picker('每题限时',[[5,'5 秒'],[8,'8 秒'],[10,'10 秒'],[15,'15 秒'],[0,'不限时']],
+      settings.config.timePerQuestion,value => config({timePerQuestion:Number(value)})),
+    picker('计分玩法的局时',[[0,'玩法默认'],...[20,30,45,60].map(n => [n,n + ' 秒'])],
+      settings.config.roundSeconds,value => config({roundSeconds:Number(value)})),
+  ];
+}
+function showSettings() {
+  dialog('游戏设置',body => {
+    const level = el('output',null,settings.volume + '%');
+    body.append(field(['音量 ',level],el('input',{type:'range',min:0,max:100,value:settings.volume,oninput:event => {
+      const volume = Number(event.target.value);
+      store({volume});
+      setVolume(volume);
+      level.textContent = volume + '%';
+    }})),...questionSettings(),picker('答题震动',[[1,'开'],[0,'关']],Number(settings.vibration),
+      value => store({vibration:value === '1'})));
+  });
+}
+function showProfile() {
+  const {coins,stars,...profile} = getProfile();
+  dialog('成长档案',body => body.append(el('p',null,'⭐ ' + stars + ' 星 · 🪙 ' + coins + ' 金币'),
+    el('p',null,'赢得每日挑战 ' + profile.dailyWins + ' 次'),
+    el('ul',{class:'badges'},badges.map(([,name,test]) => el('li',null,test({...profile,stars}) ? '🏅 ' + name : '未获得 · ' + name))),
+    el('p',{class:'muted'},'答对和获胜可获得金币；在选英雄时用金币解锁星光学院角色。')));
 }
 function header(title, back = () => go('home')) {
   return el('header',{class:'bar'},button('← 返回',back),el('h1',null,title),toolbar());
@@ -149,6 +179,7 @@ function heroArt(hero, large = false) {
     el('span',{class:'hero-glyph'},hero.icon));
 }
 function home(screen) {
+  const profile = getProfile();
   const start = opponent => {
     store({opponent});
     botHero = null;
@@ -164,20 +195,35 @@ function home(screen) {
     campaignPage = -1;
     go('home');
   };
-  const gamesMenu = () => [el('h2',null,'选择玩法'),
-    el('div',{class:'arena-picker game-picker',role:'group','aria-label':'选择玩法'},Object.entries(games).map(([id,info]) =>
-      choose([el('span',{class:'arena-icon','aria-hidden':true},info.icon),el('strong',null,info.name),
-        el('small',null,info.rule)],game === id,() => {game = id; go('home');}))),
-    el('div',{class:'home-actions'},
-      button('双人对战',() => start('human'),{class:'primary'}),
-      button('挑战电脑',() => start('bot')),
-      button('单人闯关',() => {campaignPage = -1; go('levels');}))];
+  const gamesMenu = () => {
+    const best = getBestScores(saveKey());
+    const date = dayKey(), dailyGames = ['blitz','fish','jump','match','board','stack','shoot'];
+    const day = Math.floor(Date.UTC(...date.split('-').map((part,i) => Number(part) - Number(i === 1))) / 86400000);
+    const dailyGame = dailyGames[(day % dailyGames.length + dailyGames.length) % dailyGames.length];
+    return [el('h2',null,'选择玩法'),
+      el('div',{class:'arena-picker game-picker',role:'group','aria-label':'选择玩法'},Object.entries(games).map(([id,info]) =>
+        choose([el('span',{class:'arena-icon','aria-hidden':true},info.icon),el('strong',null,info.name),
+          el('small',null,info.rule),el('small',{class:'game-best'},'最佳成绩：' + (best[id] ?? '—') +
+            (best[id] !== undefined && id === 'arena' ? ' 题答对' : ''))],
+        game === id,() => {game = id; go('home',customWords() ? 'custom' : '');}))),
+      el('div',{class:'home-actions'},
+        button('双人对战',() => start('human'),{class:'primary'}),
+        button('挑战电脑',() => start('bot')),
+        button('单人闯关',() => {campaignPage = -1; go('levels');}),
+        button('每日挑战 · ' + (profile.daily === date ? '已完成' : games[dailyGame].name),() => {
+          game = dailyGame;
+          const selected = customWords() ? listFor(settings.listId) : null;
+          const list = selected && canPlay(selected.words) ? selected : allLists()[0];
+          begin(list,'bot',difficulties[1],15,'每日挑战 · 霜',null,date);
+        },{disabled:profile.daily === date}))];
+  };
   const selection = el('div',{class:'curriculum-selection'});
   screen.append(el('div',{class:'home-tools'},toolbar()),
     el('div',{class:'home-decoration', 'aria-hidden':true},heroArt(heroes[0],true),heroArt(heroes[15],true)),
     el('section',{class:'home-body'},el('p',{class:'eyebrow'},'LEARNING ARENA'),
       el('h1',null,'学习擂台'),
       el('p',{class:'tagline'},'按年级和学科选题，再选想玩的游戏'),
+      button('成长档案 · ⭐ ' + profile.stars + ' · 🪙 ' + profile.coins,showProfile),
       el('h2',null,'选择年级'),
       el('div',{class:'actions center','aria-label':'选择学段'},gradeStages.map(([label],i) =>
         choose(label,stage === i,() => {stage = i; select(null);}))),
@@ -237,13 +283,21 @@ function selectHero(label, id, onSelect) {
   const figure = el('div',{class:'hero-figure'},heroArt(initial),title);
   const choices = el('div',{class:'hero-choices'});
   const select = group => {
-    choices.replaceChildren(tabs(academies,group,select),
-      el('div',{class:'hero-grid'},heroes.filter(h => h.academy === group).map(h => button([h.icon,' ',h.name],() => {
-        id = h.id;
-        onSelect(id);
-        figure.replaceChildren(heroArt(h),el('h3',null,h.name));
-        select(group);
-      },{class:h.id === id ? 'selected' : '', 'aria-pressed':String(h.id === id)}))));
+    choices.replaceChildren(tabs([...academies,rewardHeroes[0].academy],group,select),
+      el('div',{class:'hero-grid'},selectableHeroes.filter(h => h.academy === group).map(h => {
+        const profile = getProfile(), locked = h.cost && !profile.unlocked.includes(h.id);
+        const pick = () => {
+          id = h.id;
+          onSelect(id);
+          figure.replaceChildren(heroArt(h),el('h3',null,h.name));
+          select(group);
+        };
+        return button([h.icon,' ',h.name,locked ? ' · ' + h.cost + ' 金币' : ''],() => {
+          if (!locked) pick();
+          else dialog('解锁 ' + h.name,(body,close) => body.append(el('p',null,'需要 ' + h.cost + ' 金币，你现在有 ' + getProfile().coins + ' 金币。'),
+            button('确认解锁',() => {if (unlockHero(h.id)) {close(); pick();}},{disabled:profile.coins < h.cost})));
+        },{class:h.id === id ? 'selected' : '', 'aria-pressed':String(h.id === id), 'aria-label':h.name + (locked ? '，未解锁，需要 ' + h.cost + ' 金币' : '')});
+      })));
   };
   select(initial.academy);
   return el('section',{class:'panel hero-picker'},el('h2',null,label),figure,choices);
@@ -284,7 +338,7 @@ function setup(screen) {
           numberFormat() ? mathFormatPicker() : el('p',{class:'muted'},'作答方式：四选一'),
         game === 'arena' ? picker('对战时长',[[1200,'短局'],[2000,'标准'],[3000,'长局']],settings.config.maxHp,value => config({maxHp:Number(value)})) :
           el('p',null,games[game].rule),
-        picker('每题限时',[[5,'5 秒'],[8,'8 秒'],[10,'10 秒'],[15,'15 秒'],[0,'不限时']],settings.config.timePerQuestion,value => config({timePerQuestion:Number(value)})),
+        ...questionSettings(),
         isWord || arena === 'grade2' ? picker('对战中读词',[[0,'关'],[1,'开']],Number(settings.config.speakInBattle),value => config({speakInBattle:value === '1'})) : null,
         next)));
     return;
@@ -332,16 +386,17 @@ function setup(screen) {
 function mathFormatPicker() {
   return picker('数学作答方式',Object.entries(mathFormats),settings.mathFormat,mathFormat => store({mathFormat}));
 }
-function createMatch(list, kind, bot, hero2, name2, level, bank) {
+function createMatch(list, kind, bot, hero2, name2, level, bank, daily) {
   const isWord = customWords();
-  return {arena,game,list,kind,bot,level,saveKey:saveKey(),name:arenaName(),isWord,
+  return {arena,game,list,kind,bot,level,daily,saveKey:saveKey(),name:arenaName(),isWord,
     items:bank?.items ?? (isWord ? list.words : practiceItems(arena,level)),
     topic:bank ? bank.units.slice(0,2).join(' · ') : isWord ? list.name : contents(level),heroes:[heroFor(settings.hero1),heroFor(hero2)],
     names:[settings.name1 || '玩家一',name2 || '玩家二'],
     config:{...settings.config,arena,curriculum:!!bank,mathFormat:numberFormat() ? settings.mathFormat : 'choice',
-      ...(kind === 'campaign' ? {speakInBattle:false} : {})}};
+      ...(kind === 'campaign' ? {speakInBattle:false} : {}),
+      ...(daily ? {timePerQuestion:8,questionLimit:20,roundSeconds:0} : {})}};
 }
-async function begin(list, kind, bot, hero2, name2, level) {
+async function begin(list, kind, bot, hero2, name2, level, daily) {
   const token = ++revision;
   let bank;
   try {
@@ -351,7 +406,7 @@ async function begin(list, kind, bot, hero2, name2, level) {
     return;
   }
   if (token !== revision) return;
-  activeMatch = createMatch(list,kind,bot,hero2,name2,level,bank);
+  activeMatch = createMatch(list,kind,bot,hero2,name2,level,bank,daily);
   go('battle');
 }
 function levels(screen) {
@@ -377,12 +432,14 @@ function levels(screen) {
     button(bookTitle + ' ' + book.length,() => wrongBook(book,bookTitle)));
   const entries = Array.from({length:10},(_,i) => page * 10 + i + 1).map(level => {
     const locked = level > progress.unlocked, stars = progress.stars[level] || 0;
+    const difficulty = levelProfile(level);
     return button([el('strong',null,'第 ' + level + ' 关'),level % 10 === 0 ? el('small',{class:'pill'},'首领关') : null,
+      el('small',null,'电脑正确率约 ' + pct(difficulty.accuracy)),
       !isWord && !grade ? el('small',null,contents(level)) : null,
       el('span',{class:'stars'},locked ? '🔒 未解锁' : '★'.repeat(stars) + '☆'.repeat(3 - stars))],() => {
       const i = (level - 1) % heroes.length;
       const hero = heroes[i].id === settings.hero1 ? heroes[(i + 25) % heroes.length] : heroes[i];
-      begin(list,'campaign',levelProfile(level),hero.id,'第 ' + level + ' 关 · ' + hero.name,level);
+      begin(list,'campaign',difficulty,hero.id,'第 ' + level + ' 关 · ' + hero.name,level);
     },{class:'level' + (locked ? ' locked' : ''),disabled:locked});
   });
   screen.append(header(arenaName() + ' · 单人闯关'),left,el('div',{class:'level-grid'},entries),el('div',{class:'actions center'},
@@ -608,8 +665,8 @@ function battle(screen) {
   const overlay = el('div',{class:'battle-overlay'});
   const notice = el('div',{class:'battle-notice','aria-live':'polite'});
   const exit = () => {
-    if (match.kind === 'bot') setSetupStep(0);
-    else go(match.kind === 'campaign' ? 'levels' : 'home');
+    if (match.kind === 'bot' && !match.daily) setSetupStep(0);
+    else go(match.kind === 'campaign' ? 'levels' : 'home',match.isWord ? 'custom' : '');
   };
   let frame, koTimer, active = true;
   let started = performance.now() + 3000, lastCount = 4, lastStatus = '';
@@ -627,31 +684,35 @@ function battle(screen) {
   }
   function pause() {
     const now = performance.now();
-    if (engine.status === 'fighting' || (engine.status === 'ready' && !overlay.hidden)) {
-      if (engine.status === 'ready' && overlay.dataset.pause === 'true') {
+    if (overlay.dataset.pause === 'true') {
+      if (engine.status === 'ready') {
         started += now - Number(overlay.dataset.at);
-        overlay.dataset.pause = 'false';
         lastCount = 4;
-        return;
+      } else {
+        engine.resume(now);
+        overlay.hidden = true;
+        if (settings.bgm) startMusic();
       }
+      overlay.dataset.pause = 'false';
+      bar.inert = fight.inert = false;
+      pauseButton.focus();
+    } else if (engine.status === 'fighting' || engine.status === 'ready') {
       engine.pause(now);
       overlay.dataset.pause = 'true';
       overlay.dataset.at = now;
       overlay.hidden = false;
-      overlay.replaceChildren(el('section',{class:'panel pause'},
+      bar.inert = fight.inert = true;
+      const resume = button('继续',pause,{class:'primary'});
+      overlay.replaceChildren(el('section',{class:'panel pause',role:'dialog','aria-modal':'true','aria-label':'对战暂停'},
         el('p',{class:'eyebrow'},'BATTLE PAUSED'),el('h2',null,'对战暂停'),
-        el('div',{class:'actions center'},button('继续',pause,{class:'primary'}),
+        el('div',{class:'actions center'},resume,
           button('重新开始',() => go('battle')),button('退出',exit))));
+      resume.focus();
       stopMusic();
       stopSpeech();
-    } else if (engine.status === 'paused') {
-      engine.resume(now);
-      overlay.dataset.pause = 'false';
-      overlay.hidden = true;
-      if (settings.bgm) startMusic();
     }
   }
-  const pauseButton = button('暂停',pause);
+  const pauseButton = button('暂停',pause,{'aria-label':'暂停对战（空格或 Escape）'});
   const sides = match.heroes.map((hero,side) => {
     const art = heroArt(hero);
     const hp = el('div',{class:'hp-fill'});
@@ -683,11 +744,14 @@ function battle(screen) {
     return {panel,art,hp,hpLabel,shield,combo,feedback,prompt,clock,retry,choices,options,
       keypad,numberInput,numberButtons,guide,superMove,question:null,phase:null};
   });
-  screen.append(el('header',{class:'bar battle-bar'},pauseButton,
+  const bar = el('header',{class:'bar battle-bar'},pauseButton,
     el('div',null,el('strong',null,match.name),el('span',{class:'muted'},
       ' · ' + match.topic + ' · ' + (match.isWord ? modeLabels[rules.mode] :
         numberFormat() ? mathFormats[rules.mathFormat] : '四选一'))),
-    toolbar()),scene?.board,el('div',{class:'fight-grid'},sides.map(side => side.panel)),notice,overlay);
+    toolbar());
+  const fight = el('div',{class:'battle-content'},scene?.board,
+    el('div',{class:'fight-grid' + (match.bot ? ' duel-bot' : '')},sides.map(side => side.panel)));
+  screen.append(bar,fight,notice,overlay);
   function render(now) {
     scene?.render(now);
     for (const [i,ui] of sides.entries()) {
@@ -703,8 +767,8 @@ function battle(screen) {
       ui.combo.textContent = player.combo >= 2 ? '连击 ×' + player.combo : '';
       const meter = '●'.repeat(player.charge) + '○'.repeat(superCharge - player.charge);
       ui.superMove.textContent = (player.charge === superCharge ? '释放必杀 ' : '必杀蓄力 ') + meter;
-      ui.superMove.disabled = engine.status !== 'fighting' || player.charge !== superCharge || (i === 1 && !!match.bot);
-      ui.clock.textContent = timePerQuestion > 0 && q
+      ui.superMove.disabled = engine.status !== 'fighting' || player.phase === 'done' || player.charge !== superCharge || computer;
+      ui.clock.textContent = player.phase === 'done' ? '答题结束' : timePerQuestion > 0 && q
         ? Math.max(0,Math.ceil((timePerQuestion * 1000 - (now - player.started)) / 1000)) + ' 秒' : '不限时';
       if (q && q !== ui.question) {
         ui.question = q;
@@ -738,16 +802,21 @@ function battle(screen) {
           if (q.available) option.hidden = !q.available.includes(j);
           if (directions) {
             option.dataset.direction = directions[j];
-            option.setAttribute('aria-label',directions[j] + '：' + q.options[j]);
           }
+          option.setAttribute('aria-label',(directions ? directions[j] + '：' : '') + (q.options[j] ?? ''));
         }
         if (q.word.en && rules.speakInBattle && (i === 0 || !match.bot)) speak(q.word.en,true);
       }
       if (ui.phase !== player.phase || q !== ui.drawnQuestion) {
         ui.phase = player.phase;
         ui.drawnQuestion = q;
-        ui.feedback.textContent = player.feedback ? player.feedback.correct ? '答对！' :
-          (player.feedback.choice === null ? '时间到' : '答错了') + (numeric ? ' · 答案：' + q.answer : '') : '';
+        if (player.feedback) {
+          ui.feedback.replaceChildren(...(player.feedback.correct ? ['答对！'] : [
+            '上次作答' + (player.feedback.choice === null ? '超时' : '错误') +
+              ' · 正确答案：' + (numeric ? q.answer : q.options[q.answer]),
+            el('span',{class:'explanation'},explainQuestion(q)),
+          ]));
+        } else if (!ui.feedback.querySelector('.explanation')) ui.feedback.replaceChildren();
         if (numeric && computer && player.feedback?.choice != null) ui.numberInput.value = player.feedback.choice;
         for (const [j,option] of ui.options.entries()) {
           option.classList.toggle('correct',!numeric && !!player.feedback && j === q?.answer);
@@ -762,10 +831,18 @@ function battle(screen) {
   function playEvent(event) {
     if (!event) return;
     scene?.animate(event);
-    if (event.type !== 'timeup') play(event.type);
+    play(event.type);
     if (event.shield) play('shield');
     const from = sides[event.side], to = sides[1 - event.side];
-    if (!mini && (event.type === 'correct' || event.type === 'super')) {
+    const action = ['correct','wrong','timeout'].includes(event.type);
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (action && settings.vibration && !(event.side === 1 && match.bot)) {
+      navigator.vibrate?.(event.type === 'correct' ? 18 : [35,25,35]);
+    }
+    if (event.type === 'correct' && engine.players[event.side].combo >= 2 && !reduced) {
+      from.combo.animate([{scale:1.3},{scale:1}],{duration:300});
+    }
+    if (!mini && !reduced && (event.type === 'correct' || event.type === 'super')) {
       from.art.animate([{transform:'scale(1)'},{transform:'scale(1.24)'},{transform:'scale(1)'}],{duration:400});
       to.panel.animate([{transform:'translateX(0)'},{transform:'translateX(5px)'},{transform:'translateX(-5px)'},{transform:'translateX(0)'}],{duration:260});
     }
@@ -780,8 +857,9 @@ function battle(screen) {
       overlay.replaceChildren(el('strong',{class:'countdown ko'},mini ? '结束！' : 'K.O.'));
       koTimer = setTimeout(() => {
         if (!active) return;
-        completed = {match,summary:engine.summary()};
-        if (match.kind !== 'human' || mini || rules.curriculum) recordSolo(match,completed.summary,earnedStars(completed.summary,maxHp));
+        const summary = engine.summary(), stars = earnedStars(summary,maxHp);
+        recordSolo(match,summary,stars);
+        completed = {match,summary,rewards:recordRewards(match,summary,stars)};
         go('result');
       },1050);
     }
@@ -846,7 +924,7 @@ function result(screen) {
     screen.append(header('对战结果'),el('div',{class:'panel'},'暂无对战结果。',button('回主页',() => go('home'))));
     return;
   }
-  const {match,summary} = completed, won = summary.winner === 0, campaign = match.kind === 'campaign';
+  const {match,summary,rewards} = completed, won = summary.winner === 0, campaign = match.kind === 'campaign';
   const stars = campaign ? earnedStars(summary,match.config.maxHp) : 0;
   const title = summary.winner === null ? '平局' : match.kind === 'human' ? match.names[summary.winner] + ' 获胜' : won ? '你赢了' : '惜败';
   const stats = player => [
@@ -863,8 +941,11 @@ function result(screen) {
       el('div',null,el('dt',null,label),el('dd',null,val)))),el('h3',null,match.isWord ? '这局错的词' : '这局的错题'),review(player)));
   screen.append(header(match.name + ' · ' + games[game].name + '结果'),el('div',{class:'result-title'},el('p',{class:'eyebrow'},'BATTLE RESULT'),el('h2',null,title),
     campaign ? el('p',{class:'stars'},'★'.repeat(stars) + '☆'.repeat(3 - stars)) : null,
+    el('p',{class:'game-best'},'获得 ⭐ ' + rewards.stars + ' 星 · 🪙 ' + rewards.coins + ' 金币',
+      rewards.dailyWon ? ' · 每日挑战完成' : ''),
+    rewards.earned.length ? el('p',{class:'game-best'},'🏅 新徽章：' + rewards.earned.join('、')) : null,
     el('p',{class:'muted'},'用时 ' + Math.floor(summary.elapsed / 60000) + ' 分 ' + Math.floor(summary.elapsed / 1000 % 60) + ' 秒'),
-    match.kind === 'bot' ? el('p',null,match.bot.name + ' · ' + recordLine(getRecords(match.saveKey)[match.bot.id])) : null),
+    match.kind === 'bot' && !match.daily ? el('p',null,match.bot.name + ' · ' + recordLine(getRecords(match.saveKey)[match.bot.id])) : null),
     el('div',{class:'result-grid'},cards),el('div',{class:'actions center'},
       button(won ? '再来一次' : '重试',() => {activeMatch = match; go('battle');},{class:'primary'}),
       campaign && won && match.level < levelCount ? button('下一关',() => {
@@ -873,12 +954,13 @@ function result(screen) {
         const hero = heroes[i].id === settings.hero1 ? heroes[(i + 25) % heroes.length] : heroes[i];
         begin(match.list,'campaign',levelProfile(next),hero.id,'第 ' + next + ' 关 · ' + hero.name,next);
       }) : null,
-      campaign ? button('回选关',() => {campaignPage = -1; go('levels');}) :
+      match.daily ? null : campaign ? button('回选关',() => {campaignPage = -1; go('levels');}) :
         button(match.kind === 'bot' ? '换难度' : '换设置',() => setSetupStep(match.kind === 'bot' ? 1 : 0)),
-      button('回主页',() => go('home'))));
+      button('回主页',() => go('home',match.isWord ? 'custom' : ''))));
 }
 
 setMuted(settings.muted);
+setVolume(settings.volume);
 document.addEventListener('pointerdown',unlockAudio,{capture:true});
 document.addEventListener('keydown',unlockAudio,{capture:true});
 window.addEventListener('hashchange',fromHash);

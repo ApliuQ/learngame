@@ -36,6 +36,8 @@ export const heroes = teams.flatMap(([academy,color,entries], group) =>
     const [name,icon] = entry.split(':');
     return {id:group * 10 + i, name, icon, academy, color};
   }));
+export const rewardHeroes = [['星猫','🐱',20],['月兔','🌙',50],['云龙','🐉',100],['星航员','🧑‍🚀',200]]
+  .map(([name,icon,cost],i) => ({id:50 + i,name,icon,cost,academy:'星光学院',color:'#ffd88b'}));
 export const difficulties = [
   ['xuezha','学渣','答得慢，错一半',.45,3500,6000,800],
   ['xuedi','学弟','偶尔蒙对',.60,2800,5000,650],
@@ -43,7 +45,7 @@ export const difficulties = [
   ['kedaibiao','课代表','很少出错',.85,1600,3000,400],
   ['xueba','学霸','又快又准',.95,1200,2200,280],
 ].map(([id,name,description,accuracy,minMs,maxMs,superDelayMs]) => ({id,name,description,accuracy,minMs,maxMs,superDelayMs}));
-export const defaultConfig = {maxHp:2000,timePerQuestion:10,mode:'picture',speakInBattle:false,
+export const defaultConfig = {maxHp:2000,timePerQuestion:10,questionLimit:0,roundSeconds:0,mode:'picture',speakInBattle:false,
   damageLadder:[100,150,220],wrongHeal:100,shields:1,superCharge:3,superDamage:300,feedbackMs:650,retryWrong:true};
 export const modeLabels = {picture:'看图',en2zh:'看英文选中文',zh2en:'看中文选英文',mixed:'混合'};
 export const grades = ['小学','初中','高中','其他'];

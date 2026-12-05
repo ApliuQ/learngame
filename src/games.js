@@ -5,13 +5,13 @@ export const games = {
   jump:{name:'跳一跳',icon:'🐸',rule:'连对跳得更远，答错会掉一条命'},
   dig:{name:'挖宝藏',icon:'💎',rule:'答对挖一格，找齐三颗宝石'},
   tug:{name:'拔河',icon:'🪢',rule:'答对拉绳，夺下胜利旗'},
-  mole:{name:'打地鼠',icon:'🐹',rule:'45 秒内点中正确的地鼠得分'},
+  mole:{name:'打地鼠',icon:'🐹',rule:'在局时内点中正确的地鼠得分（默认 45 秒）'},
   race:{name:'赛车',icon:'🏎️',rule:'答对加速，先到终点获胜'},
   shoot:{name:'飞机射击',icon:'✈️',rule:'选中正确目标开火，击落六架得胜'},
   maze:{name:'迷宫寻路',icon:'🧭',rule:'在每个路口选择带正确答案的方向，走到出口'},
   stack:{name:'叠高塔',icon:'🧱',rule:'答对加一层，答错塔身摇晃，先叠满八层获胜'},
   fish:{name:'钓鱼',icon:'🎣',rule:'钓起带正确答案的鱼，先钓满五条获胜'},
-  blitz:{name:'限时快问快答',icon:'⚡',rule:'30 秒内每答对一题得一分，得分高者获胜'},
+  blitz:{name:'限时快问快答',icon:'⚡',rule:'在局时内每答对一题得一分（默认 30 秒）'},
   match:{name:'答题连连看',icon:'🧩',rule:'为高亮题目找到配对的答案，消除两组卡片获胜'},
   board:{name:'大富翁棋盘',icon:'🎲',rule:'先答对再掷骰，按点数前进，先到终点获胜'},
 };
@@ -46,7 +46,8 @@ export class SideGame extends Battle {
     this.mode = mode;
     this.target = {jump:12,dig:3,tug:5,race:100,shoot:6,maze:mazeRoute.length - 1,stack:8,fish:5,
       match:2,board:boardRoute.length - 1}[mode] ?? 0;
-    this.duration = {mole:45000,blitz:30000}[mode] ?? 0;
+    this.duration = (mode === 'mole' || mode === 'blitz') ?
+      (this.config.roundSeconds || (mode === 'mole' ? 45 : 30)) * 1000 : 0;
     const gems = mode === 'dig' ? new Set(shuffle(12,rng).slice(0,3)) : new Set();
     this.state = [0,1].map(() => ({progress:0,lives:3,opened:[],order:mode === 'dig' ? shuffle(12,rng) : []}));
     this.gems = gems;
@@ -59,8 +60,7 @@ export class SideGame extends Battle {
   tick(now) {
     if (this.duration && this.status === 'fighting' && !this.remaining(now)) {
       this.now = this.started + this.pausedTotal + this.duration;
-      const [left,right] = this.state.map(player => player.progress);
-      this.finish(left === right ? null : left > right ? 0 : 1);
+      this.finishByScore();
       return [{type:'timeup',side:0}];
     }
     return super.tick(now);
@@ -118,6 +118,11 @@ export class SideGame extends Battle {
     return {type:timeout ? 'timeout' : 'wrong',side};
   }
   super() {}
+  score(side) {
+    if (this.mode === 'tug') return side === 0 ? -this.pull : this.pull;
+    if (this.mode === 'match') return this.players[side].correct;
+    return this.state[side].progress;
+  }
   summary() {
     const summary = super.summary();
     summary.players = summary.players.map((player,i) => ({...player,

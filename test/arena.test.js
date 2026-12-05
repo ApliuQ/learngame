@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {builtins,difficulties,heroes,pictogram} from '../src/data.js';
 import {Battle,canPlay,earnedStars,levelProfile} from '../src/engine.js';
-import {deleteList,exportLists,getProgress,getRecords,getWrongBook,importLists,parseWords,
-  recordSolo,saveList,userLists} from '../src/storage.js';
+import {dayKey,deleteList,exportLists,getBestScores,getProfile,getProgress,getRecords,getSettings,getWrongBook,importLists,parseWords,
+  putSettings,recordRewards,recordSolo,saveList,unlockHero,userLists} from '../src/storage.js';
+import {explainQuestion} from '../src/practice.js';
 
 const words = builtins[0].words;
 const playAnswer = (battle, side, now, correct = true) => {
@@ -122,4 +123,43 @@ test('星级、解锁、错词本和分难度胜负统计独立保存',() => {
   recordSolo({kind:'bot',bot:difficulties[0]},{...summary,winner:1},0);
   assert.deepEqual(getRecords().xuezha,{wins:0,losses:1});
   assert.equal(getWrongBook()[0].wrong,2);
+});
+
+test('每方题量各自生效，双方答完才按剩余生命结算',() => {
+  const battle = new Battle(words,{questionLimit:1,feedbackMs:0});
+  battle.start(0);
+  playAnswer(battle,0,100);
+  assert.equal(battle.players[0].phase,'done');
+  assert.equal(battle.status,'fighting');
+  assert.equal(battle.answer(0,0,200),undefined);
+  playAnswer(battle,1,300,false);
+  assert.equal(battle.summary().winner,0);
+  assert.equal(battle.summary().players[0].answered,1);
+});
+
+test('错题优先使用题库解析，其余提供算式或词义',() => {
+  assert.equal(explainQuestion({word:{explanation:'教材解析'}}),'教材解析');
+  assert.equal(explainQuestion({word:{kind:'math',terms:[50,13],operation:'−',result:37}}),'用加法验算：37 + 13 = 50。');
+  assert.equal(explainQuestion({word:{en:'cat',zh:'猫'}}),'词义：cat 表示“猫”。');
+});
+
+test('最佳成绩分题库和玩法，金币、星星、每日奖励和英雄存入档案',() => {
+  const battle = {saveKey:'12.math',game:'fish',daily:dayKey()};
+  const summary = {winner:0,players:[{correct:7,best:5,progress:5}]};
+  assert.deepEqual(recordRewards(battle,summary,3),{coins:20,stars:3,earned:['初次胜利','五连击'],dailyWon:true});
+  assert.equal(recordRewards(battle,{...summary,players:[{correct:1,best:1,progress:1}]},1).dailyWon,false);
+  assert.equal(getProfile().dailyWins,1);
+  assert.equal(getProfile().stars,4);
+  assert.equal(getBestScores('12.math').fish,5);
+  assert.deepEqual(getBestScores('11.math'),{});
+  assert.equal(unlockHero(50),true);
+  assert.equal(unlockHero(50),false);
+  assert.equal(unlockHero(53),false);
+  assert.equal(getProfile().coins,4);
+  putSettings({hero1:50,volume:47,vibration:false,config:{questionLimit:5,timePerQuestion:8,roundSeconds:20}});
+  const settings = getSettings();
+  assert.equal(settings.hero1,50);
+  assert.equal(settings.volume,47);
+  assert.equal(settings.vibration,false);
+  assert.deepEqual([settings.config.questionLimit,settings.config.timePerQuestion,settings.config.roundSeconds],[5,8,20]);
 });

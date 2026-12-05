@@ -116,3 +116,17 @@ export function subjectQuestion(item, rng) {
   takeSample(options,options.length,rng);
   return {mode:'subject-choice',prompt:item.prompt,options,answer:options.indexOf(item.answer)};
 }
+export function explainQuestion({word}) {
+  if (word.explanation) return word.explanation;
+  if (word.kind === 'math') {
+    const [a,b] = word.terms, {result,operation} = word;
+    if (operation === '÷') return '用乘法验算：' + b + ' × ' + result + ' = ' + a + '。';
+    if (operation === subtract && word.terms.length === 2) return '用加法验算：' + result + ' + ' + b + ' = ' + a + '。';
+    return '按算式计算：' + word.expression + ' = ' + result + '。';
+  }
+  if (word.kind === 'subject') {
+    const clue = word.prompt.replace(/^[^：]{1,24}：/u,'');
+    return '「' + word.topic + '」中，“' + clue + '”对应“' + word.answer + '”。';
+  }
+  return '词义：' + word.en + ' 表示“' + word.zh + '”。';
+}
