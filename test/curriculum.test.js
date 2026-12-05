@@ -527,6 +527,20 @@ test('高二语文和思想政治各有至少百题，覆盖选修课文和国�
   }
 });
 
+test('高二生物学和通用技术各有至少百题，涵盖稳态、生态和工程验证',async () => {
+  const samples = [
+    ['biology','内环境的稳态','选与所在位置或走向相符的液体：一部分组织液进入毛细淋巴管后形成','淋巴液'],
+    ['tech','工程试验与测量','选对应该试验目标的测量办法：比较不同板厚对模型梁挠度的影响','保持材料、跨度和加载方式一致，只改变板厚'],
+  ];
+  for (const [subject,topic,prompt,answer] of samples) {
+    const {items,units} = await loadCurriculum(11,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
