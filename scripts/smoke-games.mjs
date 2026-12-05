@@ -383,10 +383,79 @@ async function checkCircuit(name,cdp) {
   console.log(name + ' · circuit：触控、键盘、断路提示、点灯结算与重载正常');
 }
 
+function practiceControls(cdp) {
+  const {send,evaluate} = cdp;
+  const use = async (selector,method) => {
+    const point = await evaluate(selector => {
+      const node = document.querySelector(selector);
+      if (!node || node.disabled || !node.getClientRects().length) throw new Error('控件不可操作：' + selector);
+      node.focus();
+      node.scrollIntoView({block:'nearest'});
+      const {x,y,width,height} = node.getBoundingClientRect();
+      return {x:x + width / 2,y:y + height / 2};
+    },selector);
+    if (method === 'touch') {
+      await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+      await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    } else {
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space'});
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space'});
+    }
+  };
+  const level = id => evaluate(id => {
+    const select = document.querySelector('.learning-session-body select');
+    select.value = id;
+    select.dispatchEvent(new Event('change'));
+  },id);
+  return {use,level};
+}
+
+async function checkPracticeSession(cdp,use,method,read,initial,name) {
+  const {send,evaluate} = cdp;
+  const before = await evaluate(read);
+  assert.notEqual(before,initial);
+  const [width,height,mobile] = viewports[name];
+  await send('Emulation.setDeviceMetricsOverride',{width:Math.min(width,360),height,deviceScaleFactor:1,mobile});
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  assert.equal(await evaluate(read),before);
+  await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+  const hidden = () => document.querySelector('.learning-session-body').hidden;
+  await use('[data-session-pause]',method);
+  assert.equal(await evaluate(hidden),true);
+  await use('[data-session-restart]',method);
+  await use('[data-session-cancel]',method);
+  assert.equal(await evaluate(hidden),true);
+  await use('[data-session-resume]',method);
+  assert.equal(await evaluate(hidden),false);
+  assert.equal(await evaluate(read),before);
+  await use('[data-session-restart]',method);
+  await use('[data-session-confirm]',method);
+  assert.equal(await evaluate(read),initial);
+}
+
+async function checkPracticeReturn(cdp,use,method,id) {
+  const {wait} = cdp;
+  await use('.screen-learning header button:first-child',method);
+  await wait(id => document.querySelector('[data-learning="' + id + '"]'),id);
+  await use('[data-learning="' + id + '"]',method);
+  await wait(() => document.querySelector('.learning-session-body .game-best'));
+}
+
 async function checkMarket(name,cdp) {
   const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   await send('Page.navigate',{url:origin + '/?market-regression#learning?play=market'});
   await wait(() => document.querySelector('.market-tray'));
+  assert.equal(await evaluate(() => document.querySelector('[data-market-check]').disabled),true);
+  await evaluate(() => {
+    for (let i = 0; i < 3; i++) document.querySelector('[data-market-add="2"]').click();
+  });
+  assert.match(await evaluate(() => document.querySelector('.market-total').textContent),/2\.00 元/);
+  await use('[data-market-remove="2"]',method);
+  await use('[data-market-add="3"]',method);
+  await use('[data-market-check]',method);
+  assert.match(await evaluate(() => document.querySelector('.market-message').textContent),/找少了.*实付减去标价/);
+  await checkPracticeSession(cdp,use,method,() => document.querySelector('.market-total').textContent,'已选找零：0.00 元',name);
   const point = await evaluate(() => {
     const node = document.querySelector('[data-market-add="2"]');
     node.scrollIntoView({block:'center'});
@@ -419,11 +488,25 @@ async function checkMarket(name,cdp) {
   await press('[data-market-add="2"]');
   await submit();
   await next();
-  assert.match(await evaluate(() => document.querySelector('.market-panel [role="status"]').textContent),/6 张／枚零钱，试错 0 次.*新纪录.*补给/);
+  const result = () => document.querySelector('.learning-session-body [role="status"]').textContent;
+  assert.match(await evaluate(result),/6 张／枚零钱，试错 0 次.*新纪录.*补给/);
   await evaluate(() => { window.beforeMarketReload = true; });
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeMarketReload && document.querySelector('.market-panel .game-best')?.textContent),/最佳：6 张／枚/);
-  console.log(name + ' · market：触控、键盘、三单找零、结算与重载正常');
+  const solved = {medium:[[3,4],[2,3,4,5,6],[1,2,3,5]],hard:[[2,2,5,5],[1,2,5],[1,4,5]]};
+  for (const [id,orders] of Object.entries(solved)) {
+    await level(id);
+    for (const order of orders) {
+      for (const i of order) await use('[data-market-add="' + i + '"]',method);
+      await use('[data-market-check]',method);
+      await use('[data-market-next]',method);
+    }
+    assert.match(await evaluate(result),/试错 0 次.*新纪录/);
+    await checkPracticeReturn(cdp,use,method,'market');
+    await level(id);
+    assert.match(await evaluate(() => document.querySelector('.game-best').textContent),/最佳：\d+ 张／枚/);
+  }
+  console.log(name + ' · market：三档通关、错答反馈、暂停、重开、返回与存档正常');
 }
 
 async function checkNonogram(name,cdp) {
@@ -473,6 +556,7 @@ async function checkNonogram(name,cdp) {
 
 async function checkClock(name,cdp) {
   const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   await send('Page.navigate',{url:origin + '/?clock-regression#learning?play=clock'});
   await wait(() => document.querySelector('.clock-face'));
   const touchDial = async position => {
@@ -487,6 +571,10 @@ async function checkClock(name,cdp) {
   };
   const click = selector => evaluate(selector => document.querySelector(selector).click(),selector);
   const time = () => document.querySelector('.clock-adjust strong').textContent;
+  await use('[data-clock-more]',method);
+  await use('[data-clock-check]',method);
+  assert.match(await evaluate(() => document.querySelector('.clock-status').textContent),/时针不对/);
+  await checkPracticeSession(cdp,use,method,time,'12:00',name);
   await touchDial(7);
   assert.equal(await evaluate(time),'7:00');
   await click('[data-clock-check]');
@@ -503,7 +591,9 @@ async function checkClock(name,cdp) {
   await click('[data-clock-check]');
   assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await evaluate(() => window.scrollTo(0,0));
-  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  const {cssContentSize} = await send('Page.getLayoutMetrics');
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:true,
+    clip:{x:0,y:0,width:cssContentSize.width,height:cssContentSize.height,scale:1}});
   await writeFile(resolve(output,'clock-' + name + '.png'),Buffer.from(data,'base64'));
   await click('[data-clock-next]');
   await click('[data-clock-check]');
@@ -512,13 +602,44 @@ async function checkClock(name,cdp) {
   await evaluate(() => { window.beforeClockReload = true; });
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeClockReload && document.querySelector('.clock-panel .game-best')?.textContent),/最佳：核对 3 次/);
-  console.log(name + ' · clock：触控定位、方向键校时、结算与重载正常');
+  for (const [id,orders] of Object.entries({medium:[[2,15],[6,45],[8,25]],hard:[[5,6],[12,13],[1,12]]})) {
+    await level(id);
+    for (const [hour,minute] of orders) {
+      if (name === 'phone') {
+        if (hour !== 12) await touchDial(hour);
+        await use('[data-clock-hand="minute"]',method);
+        await touchDial(minute / 5);
+      } else {
+        const adjust = async (value,range) => {
+          const delta = value > range / 2 ? value - range : value;
+          for (let i = 0; i < Math.abs(delta); i++) await use(delta > 0 ? '[data-clock-more]' : '[data-clock-less]',method);
+        };
+        await adjust(hour % 12,12);
+        await use('[data-clock-hand="minute"]',method);
+        await adjust(minute,60);
+      }
+      assert.equal(await evaluate(time),hour + ':' + String(minute).padStart(2,'0'));
+      await use('[data-clock-check]',method);
+      await use('[data-clock-next]',method);
+    }
+    assert.match(await evaluate(() => document.querySelector('.clock-status').textContent),/完成 3 项校时，核对 3 次/);
+    await checkPracticeReturn(cdp,use,method,'clock');
+    await level(id);
+    assert.match(await evaluate(() => document.querySelector('.game-best').textContent),/最佳：核对 3 次/);
+  }
+  console.log(name + ' · clock：三档通关、错答反馈、暂停、重开、返回与存档正常');
 }
 
 async function checkGeography(name,cdp) {
   const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   await send('Page.navigate',{url:origin + '/?geography-regression#learning?play=geography'});
   await wait(() => document.querySelector('.geo-grid'));
+  await use('[data-coordinate="0,0"]',method);
+  await use('[data-geo-check]',method);
+  assert.match(await evaluate(() => document.querySelector('.geo-status').textContent),/向北.*向东/);
+  await checkPracticeSession(cdp,use,method,() => document.querySelector('.geo-status').textContent,
+    'N 北纬 · S 南纬 · E 东经 · W 西经',name);
   const click = selector => evaluate(selector => document.querySelector(selector).click(),selector);
   const point = await evaluate(() => {
     const node = document.querySelector('[data-coordinate="30,60"]');
@@ -547,11 +668,24 @@ async function checkGeography(name,cdp) {
   await click('[data-coordinate="0,90"]');
   await click('[data-geo-check]');
   await click('[data-geo-next]');
-  assert.match(await evaluate(() => document.querySelector('.geo-panel [role="status"]').textContent),/完成 3 项定位，核对 3 次.*补给/);
+  const result = () => document.querySelector('.learning-session-body [role="status"]').textContent;
+  assert.match(await evaluate(result),/完成 3 项定位，核对 3 次.*补给/);
   await evaluate(() => { window.beforeGeoReload = true; });
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeGeoReload && document.querySelector('.geo-panel .game-best')?.textContent),/最佳：核对 3 次/);
-  console.log(name + ' · geography：触控、方向键定位、结算与重载正常');
+  for (const [id,targets] of Object.entries({medium:['30,30','60,-60','-30,0'],hard:['40,60','-40,-60','0,80']})) {
+    await level(id);
+    for (const target of targets) {
+      await use('[data-coordinate="' + target + '"]',method);
+      await use('[data-geo-check]',method);
+      await use('[data-geo-next]',method);
+    }
+    assert.match(await evaluate(result),/完成 3 项定位，核对 3 次/);
+    await checkPracticeReturn(cdp,use,method,'geography');
+    await level(id);
+    assert.match(await evaluate(() => document.querySelector('.game-best').textContent),/最佳：核对 3 次/);
+  }
+  console.log(name + ' · geography：三档通关、错答反馈、暂停、重开、返回与存档正常');
 }
 
 async function check(name,[width,height,mobile],browser) {
