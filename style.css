@@ -97,11 +97,15 @@ small,.muted { color:var(--muted); }
 .robot-program { display:flex; flex-wrap:wrap; padding:0; list-style:none; gap:.4rem; }
 .robot-program li { display:flex; align-items:center; gap:.35rem; padding:.25rem .35rem; background:#2b3b57; border-radius:.5rem; }
 .robot-program li button { padding-inline:.55rem; min-height:2.5rem; }
+.robot-cell.robot-blocked, .robot-program li.robot-blocked { color:#ffcfba; outline:2px solid #ff9d7c; outline-offset:-2px; }
 .circuit-panel { max-width:52rem; margin:auto; }
 .circuit-panel .learning-session-body > :is(p,.field) { margin-block:.7rem; }
 .circuit-grid { display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr)); gap:.2rem; width:min(100%,27rem); padding:.4rem; background:#10182b; border-radius:.6rem; }
 .circuit-tile { position:relative; display:grid; place-items:center; aspect-ratio:1; padding:0; min-width:0; color:#8cb8c5; background:#24354e; border:1px solid #577087; border-radius:.3rem; }
-.circuit-tile.powered { color:#ffe58e; border-color:#b7a36f; }
+.circuit-tile.powered { color:#fff1a0; border:2px solid currentColor; background:#36442f; }
+.circuit-tile.circuit-break { outline:2px solid #ff9d7c; outline-offset:-2px; }
+.circuit-port.broken-port { color:#ff9d7c; }
+.circuit-break-mark { position:absolute; inset-block-start:.1rem; inset-inline-end:.2rem; z-index:2; color:#ffb49c; font-weight:900; }
 .circuit-port { position:absolute; background:currentColor; pointer-events:none; }
 .port-0,.port-2 { left:calc(50% - .14rem); width:.28rem; height:50%; }
 .port-1,.port-3 { top:calc(50% - .14rem); height:.28rem; width:50%; }

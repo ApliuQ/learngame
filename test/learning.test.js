@@ -113,6 +113,8 @@ test('电路必须经双向对接的导线和灯泡返回电池，断开的开�
     assert.equal(readCircuit(board,solution,false).lit,id === 'easy');
   }
   const {board} = circuitLevels.easy;
+  assert.deepEqual(readCircuit(board,initialCircuit(board),true).breakAt,{index:0,port:1});
+  assert.deepEqual(readCircuit(circuitLevels.medium.board,Array(12).fill(0),false).breakAt,{index:2,port:3});
   assert.equal(readCircuit(board.map(row => [...row]).map((row,i) => i === 1 ? [row[0],null,row[2]] : row),[0,0,0,0,0,0],true).lit,false);
 });
 
@@ -165,6 +167,7 @@ test('积木机器人按顺序运行，转向不移动，重复前进仍检查�
   assert.deepEqual(medium.steps.slice(2,4),[{x:3,y:1,facing:1},{x:3,y:1,facing:2}]);
   assert.equal(runRobot(robotLevels.hard,[twice,f,r,twice,l,twice,r,f]).status,'success');
   assert.equal(runRobot(robotLevels.hard,[twice,twice]).status,'wall');
+  assert.deepEqual(runRobot(robotLevels.hard,[twice,twice]).blocked,{index:1,x:5,y:1});
   assert.equal(runRobot(robotLevels.easy,[twice]).status,'invalid');
   assert.equal(runRobot(robotLevels.easy,[f]).status,'short');
 });

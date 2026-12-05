@@ -528,7 +528,14 @@ async function checkRobot(name,cdp) {
   await level('medium');
   for (let i = 0; i < 3; i++) await add(f);
   await use('[data-robot-run]',method);
-  assert.match(await evaluate(status),/撞墙/);
+  assert.match(await evaluate(status),/撞墙了：第 3 条/);
+  assert.equal(await evaluate(() => document.querySelector('.robot-grid .robot-blocked').textContent),'×');
+  assert.match(await evaluate(() => document.querySelector('.robot-program .robot-blocked').textContent),/3 · 前进（撞墙）/);
+  await capturePracticePage(cdp,'robot-blocked',name);
+  await use('[data-trace-back]',method);
+  assert.equal(await evaluate(() => !!document.querySelector('.robot-blocked')),false);
+  await use('[data-trace-next]',method);
+  assert.equal(await evaluate(() => !!document.querySelector('.robot-grid .robot-blocked')),true);
   await add(r);
   await use('[data-move-command="3"]',method);
   assert.match(await evaluate(() => document.querySelector('.robot-program li:nth-child(3) span').textContent),/右转/);
@@ -557,6 +564,8 @@ async function checkCircuit(name,cdp) {
   const test = () => evaluate(() => document.querySelector('[data-circuit-test]').click());
   await test();
   assert.match(await evaluate(status),/回路不通/);
+  assert.equal(await evaluate(() => document.querySelector('.circuit-break').dataset.circuitTile),'0');
+  assert.equal(await evaluate(() => document.querySelector('.circuit-break-mark').textContent),'×');
   await use('[data-circuit-tile="1"]',method);
   await checkPracticeSession(cdp,use,method,() => document.querySelector('.game-best').textContent,
     '操作 0 步 · 本难度最佳：—',name);
@@ -593,9 +602,11 @@ async function checkCircuit(name,cdp) {
     for (const [index,count] of rotations) for (let i = 0; i < count; i++) await use(tile(index),method);
     await use('[data-circuit-test]',method);
     assert.match(await evaluate(status),/开关断开/);
+    assert.equal(await evaluate(() => Number(document.querySelector('.circuit-break').dataset.circuitTile)),switchIndex);
     await use(tile(switchIndex),method);
     await use('[data-circuit-test]',method);
     assert.match(await evaluate(status),new RegExp('灯亮了！共 ' + steps + ' 步'));
+    assert.equal(await evaluate(() => !!document.querySelector('.circuit-break-mark')),false);
     await checkPracticeReturn(cdp,use,method,'circuit');
     await level(id);
     assert.match(await evaluate(() => document.querySelector('.game-best').textContent),new RegExp('最佳：' + steps + ' 步'));
