@@ -346,6 +346,16 @@ test('九年级美术有至少百题，涵盖世界美术、动画和遗产保�
     '选与所述宫殿布局或构造线索相符的术语：主要建筑依南北方向排列在一条共同的线上')?.answer,'中轴线布局');
 });
 
+test('九年级体育与健康有至少百题，覆盖锻炼计划与空气污染防护',async () => {
+  const {items,units} = await loadCurriculum(9,'pe');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('锻炼计划与记录'));
+  assert.equal(items.find(item => item.topic === '空气污染与防护' && item.prompt ===
+    '选与所述空气状况对应的运动安排：想知道明天是否适合安排校外长跑')?.answer,
+    '查看当地官方空气质量预报和运动防护提示');
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
