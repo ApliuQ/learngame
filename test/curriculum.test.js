@@ -356,6 +356,15 @@ test('九年级体育与健康有至少百题，覆盖锻炼计划与空气污�
     '查看当地官方空气质量预报和运动防护提示');
 });
 
+test('九年级俄语有至少百题，覆盖媒体、习俗与实际交流',async () => {
+  const {items,units} = await loadCurriculum(9,'russian');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('媒体与消息来源'));
+  assert.equal(items.find(item => item.topic === '读懂通知' && item.prompt ===
+    '选通知所传达的实际要求或变化：Вход только по билетам.')?.answer,'入场须凭票。');
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
