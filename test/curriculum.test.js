@@ -310,6 +310,15 @@ test('九年级语文有至少百题，覆盖诗歌、议论与小说',async () 
     '不能仅按时间先后认定因果');
 });
 
+test('九年级道德与法治有至少百题，涵盖发展理念与国际合作',async () => {
+  const {items,units} = await loadCurriculum(9,'civics');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('世界舞台上的中国'));
+  assert.equal(items.find(item => item.topic === '实现高质量发展' && item.prompt ===
+    '选材料最直接体现的新发展理念：园区改用循环水系统，减少用水和排污')?.answer,'绿色');
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
