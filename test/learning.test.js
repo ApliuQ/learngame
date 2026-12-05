@@ -5,6 +5,7 @@ import {atlasSupplies,fundAtlas,getLearningBest,recordLearningBest} from '../src
 import {pizzaLevels,requiredSlices} from '../src/learning/fraction-pizza.js';
 import {buildFacility,claimSupplies,createAtlas,Expedition,litSubjects,pendingSupplies,rank,recordExpedition,regions} from '../src/learning/atlas.js';
 import {gradeSubjects,loadCurriculum} from '../src/curriculum.js';
+import {activeOutfit,equipOutfit} from '../src/learning/atlas-outfit.js';
 
 test('24 点难度与题库匹配，包括必须经过分数的题',() => {
   for (const [level,{puzzles}] of Object.entries(twentyFourLevels)) {
@@ -105,4 +106,34 @@ test('营地补给每玩法每天一次，领取后不会重复兑换',() => {
   const supplied = claimSupplies(atlas,atlasSupplies());
   assert.equal(supplied.crystals,3);
   assert.equal(claimSupplies(supplied,atlasSupplies()),supplied);
+});
+
+test('远征行囊按营地解锁，伙伴和棱镜可以拦截不同的错误答案',async () => {
+  const initial = {...createAtlas(),crystals:20};
+  assert.equal(equipOutfit(initial,'instrument','prism',1),initial);
+  assert.equal(equipOutfit(initial,'companion','nonexistent',3),initial);
+  let atlas = equipOutfit(initial,'companion','firefly',1);
+  atlas = equipOutfit(atlas,'instrument','prism',2);
+  assert.equal(atlas.crystals,9);
+  atlas = equipOutfit(atlas,'companion','',2);
+  assert.equal(activeOutfit(atlas,'companion'),'');
+  atlas = equipOutfit(atlas,'companion','firefly',2);
+  assert.equal(atlas.crystals,9);
+  const {items} = await loadCurriculum(1,'math');
+  const voyage = new Expedition(items,'scout',() => .6,atlas);
+  const {answer,options} = voyage.round.question;
+  const wrong = options.findIndex((_,i) => i !== answer);
+  assert.equal(voyage.answer(wrong),true);
+  assert.equal(voyage.round.feedback,null);
+  assert.equal(voyage.usePrism(),true);
+  assert.equal(voyage.blocked.size,2);
+  assert.equal(voyage.usePrism(),false);
+  assert.equal(voyage.answer(wrong),false);
+  assert.equal(voyage.answer(answer),true);
+  assert.equal(voyage.correct,1);
+  voyage.advance();
+  assert.equal(voyage.blocked.size,0);
+  const nextWrong = voyage.round.question.options.findIndex((_,i) => i !== voyage.round.question.answer);
+  assert.equal(voyage.answer(nextWrong),true);
+  assert.equal(voyage.round.feedback.correct,false);
 });

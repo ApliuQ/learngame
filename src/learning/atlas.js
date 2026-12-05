@@ -2,6 +2,7 @@ import {gradeLabel,gradeSubjects,loadCurriculum,subjects,validCurriculum} from '
 import {ClassroomRound} from '../engine.js';
 import {explainQuestion} from '../practice.js';
 import {atlasSupplies,dayKey,getAtlas,putAtlas} from '../storage.js';
+import {activeOutfit,companions,equipOutfit,ExpeditionKit,instruments,outfitPanel} from './atlas-outfit.js';
 
 export const regions = [
   {name:'萤火原野',story:'一场风暴吹散了灯塔的星图。点亮学科信标，给失航的种子舰指路。',grades:[1,2,3,4,5,6],color:'#99d9a4'},
@@ -48,15 +49,44 @@ export function recordExpedition(atlas,{grade,subject,difficulty,correct,day,pre
   const beacon = nextBeacon.difficulty > oldBeacon.difficulty ||
     (nextBeacon.difficulty === oldBeacon.difficulty && correct > oldBeacon.correct) ? nextBeacon : oldBeacon;
   const newDay = day && atlas.daily.day !== day;
-  return {...atlas,xp:atlas.xp + correct,crystals:atlas.crystals + expedition.reward + (atlas.beacons[id] ? 0 : 2) + (newDay ? 2 : 0),
+  const kit = new ExpeditionKit(atlas);
+  return {...atlas,xp:atlas.xp + correct + kit.xp,crystals:atlas.crystals + expedition.reward +
+    (atlas.beacons[id] ? 0 : 2) + (newDay ? 2 : 0) + kit.crystals,
     beacons:{...atlas.beacons,[id]:beacon},
     daily:newDay ? {day,streak:atlas.daily.day && atlas.daily.day === previousDay ? atlas.daily.streak + 1 : 1} : atlas.daily};
 }
 
 export class Expedition {
-  constructor(items,difficulty,rng) {
+  constructor(items,difficulty,rng,atlas = createAtlas()) {
     this.config = expeditions[difficulty];
     this.round = new ClassroomRound(items,1,this.config.count,rng);
+    this.kit = new ExpeditionKit(atlas);
+    this.blocked = new Set();
+    this.notice = '';
+  }
+  answer(index) {
+    const {round} = this;
+    if (this.blocked.has(index) || round.feedback || round.done || !Object.hasOwn(round.question.options,index)) return false;
+    if (index !== round.question.answer && this.kit.rescue()) {
+      this.blocked.add(index);
+      this.notice = '萤光狐为你拦住了错误航路，换一个选项再试。';
+      return true;
+    }
+    return !!round.answer(index);
+  }
+  usePrism() {
+    if (this.round.feedback || this.round.done) return false;
+    const removed = this.kit.removeOption(this.round.question,this.blocked);
+    if (removed < 0) return false;
+    this.blocked.add(removed);
+    this.notice = '棱镜排除了一个错误选项。';
+    return true;
+  }
+  advance() {
+    if (!this.round.feedback) return;
+    this.round.advance();
+    this.blocked.clear();
+    this.notice = '';
   }
   get correct() { return this.round.scores[0]; }
   get won() { return this.round.done && this.correct >= this.config.target; }
@@ -75,7 +105,7 @@ export function mount(panel,{el,button,picker}) {
     try {
       const {items} = await loadCurriculum(grade,subject);
       if (!active) return;
-      voyage = new Expedition(items,difficulty);
+      voyage = new Expedition(items,difficulty,Math.random,atlas);
       battle();
     } catch {
       if (!active) return;
@@ -88,6 +118,7 @@ export function mount(panel,{el,button,picker}) {
     const next = facilities[level];
     const built = facilities.slice(0,level);
     const supply = pendingSupplies(atlas,atlasSupplies());
+    const unlocked = Math.max(0,...Object.values(atlas.camps));
     panel.replaceChildren(
       el('div',{class:'atlas-banner'},
         el('p',{class:'eyebrow'},'STARLIGHT ATLAS'),
@@ -96,6 +127,7 @@ export function mount(panel,{el,button,picker}) {
         el('ul',{class:'atlas-stats','aria-label':'航海档案'},
           el('li',null,'导航员 Lv.' + rank(atlas)),el('li',null,'星晶 ' + atlas.crystals),
           el('li',null,'远征连胜 ' + currentStreak(atlas) + ' 天')),
+        el('img',{class:'atlas-illustration',src:new URL('./atlas-map.svg',import.meta.url),alt:'',width:720,height:285}),
         el('div',{class:'atlas-map','aria-label':'选择大陆'},regions.map(({name,color},i) =>
           button([el('span',{'aria-hidden':true},['▲','≋','✦'][i]),name],() => {
             region = i; grade = regions[i].grades[0]; subject = gradeSubjects[grade][0]; map('[data-region="' + i + '"]');
@@ -127,14 +159,18 @@ export function mount(panel,{el,button,picker}) {
         next ? el('p',null,'下一座：' + next.name + ' · ' + next.text + '（' + next.cost + ' 星晶，至少点亮 ' + next.subjects + ' 门学科）') :
           el('p',null,'传送门已点亮，跨学科航线修复完成。'),
         next ? button('建造' + next.name,() => {save(buildFacility(atlas,grade)); map('[data-camp]');},
-          {disabled:found < next.subjects || atlas.crystals < next.cost,'data-camp':''}) : null));
+          {disabled:found < next.subjects || atlas.crystals < next.cost,'data-camp':''}) : null),
+      outfitPanel({el,button},atlas,unlocked,(slot,id) => {
+        save(equipOutfit(atlas,slot,id,unlocked));
+        map('[data-launch]');
+      }));
     if (to) focus(to);
   }
   function answer(i) {
-    if (voyage.round.answer(i)) battle();
+    if (voyage.answer(i)) battle();
   }
   function advance() {
-    voyage.round.advance();
+    voyage.advance();
     if (!voyage.round.done) {battle(); return;}
     const before = atlas.crystals;
     if (voyage.won) {
@@ -150,16 +186,22 @@ export function mount(panel,{el,button,picker}) {
   }
   function battle() {
     const {question,feedback,turn,limit} = voyage.round;
+    const {kit} = voyage;
+    const kitNames = [companions[kit.companion]?.name,instruments[kit.instrument]?.name].filter(Boolean);
+    const topic = kit.topic(question,turn);
     panel.replaceChildren(
       el('p',{class:'eyebrow'},regions[region].name + ' · ' + gradeLabel(grade) + subjects[subject]),
       el('h2',{class:'atlas-question',tabindex:'-1'},question.prompt),
       el('p',null,'航程 ' + (turn + 1) + ' / ' + limit + ' · 已答对 ' + voyage.correct + ' 题'),
+      kitNames.length ? el('p',{class:'muted'},'携带：' + kitNames.join('、')) : null,
+      topic ? el('p',{class:'muted'},'壳星兽标记：' + topic) : null,
       el('div',{class:'atlas-options'},question.options.map((option,i) =>
-        button('ASDF'[i] + ' · ' + option,() => answer(i),{disabled:!!feedback,
+        button('ASDF'[i] + ' · ' + option,() => answer(i),{disabled:!!feedback || voyage.blocked.has(i),
           class:feedback && i === question.answer ? 'selected' : '', 'data-answer':i}))),
       feedback ? el('p',{class:'atlas-feedback',role:'status'},feedback.correct ? '正确！' : '正确答案：' + question.options[question.answer],
-        el('small',null,explainQuestion(question))) : el('p',{class:'muted'},'触控或按 A、S、D、F 作答。'),
+        el('small',null,explainQuestion(question))) : el('p',{class:'muted',role:'status'},voyage.notice || '触控或按 A、S、D、F 作答。'),
       el('div',{class:'actions'},
+        !feedback && kit.instrument === 'prism' && !kit.prismUsed ? button('使用棱镜',() => {if (voyage.usePrism()) battle();}) : null,
         feedback ? button(turn + 1 === limit ? '查看战报' : '继续航行',advance,{class:'primary','data-advance':''}) : null,
         button('退出远征',reset)));
     focus(feedback ? '[data-advance]' : '.atlas-question');

@@ -228,6 +228,7 @@ async function checkAtlas(name,cdp) {
   await click('[data-learning="atlas"]');
   await wait(() => document.querySelector('.atlas-map'));
   assert.equal(await evaluate(() => document.querySelectorAll('[data-region]').length),3);
+  await wait(() => document.querySelector('.atlas-illustration')?.naturalWidth > 0);
   const capture = async label => {
     assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
