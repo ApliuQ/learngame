@@ -593,6 +593,20 @@ test('高三历史和地理各有至少百题，涵盖文化传播与资源环�
   }
 });
 
+test('高三语文和思想政治各有至少百题，涵盖文学阅读与逻辑推理',async () => {
+  const samples = [
+    ['chinese','茶馆','选与人物经历或身份相符的人物：维持裕泰茶馆经营的掌柜','王利发'],
+    ['politics','掌握演绎推理方法','选按给出的条件一定能推出的结论：只有预约才可参观，小何可参观','小何已预约'],
+  ];
+  for (const [subject,topic,prompt,answer] of samples) {
+    const {items,units} = await loadCurriculum(12,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
