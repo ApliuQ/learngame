@@ -284,6 +284,7 @@ test('八年级补编题库各有至少百题，覆盖本年级核心主题',asy
     ['biology','人体对外界环境的感知','耳中接收空气振动并随之振动的薄膜','鼓膜'],
     ['chinese','新闻阅读','正文开头用一两句交代事件的主要事实','导语'],
     ['music','走进歌剧','歌剧开幕前由乐队演奏的开场音乐','序曲'],
+    ['art','中国园林艺术','把园墙外的远山纳入园内观景构图','借景'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(8,subject);
