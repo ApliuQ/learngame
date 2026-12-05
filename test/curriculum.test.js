@@ -485,6 +485,20 @@ test('高一体育与健康有至少百题，涵盖运动技能与安全',async 
     '在不影响安全的情况下进行交谈测试');
 });
 
+test('高一俄语和日语各有至少百题，练习语法和校园交流',async () => {
+  const samples = [
+    ['russian','句子成分','选加方括号成分在句中的作用：[Вчера] мы были в музее.','时间状语'],
+    ['japanese','连体修饰','选与所给意思相符的日语短语：朋友借给我的书','友達が貸してくれた本'],
+  ];
+  for (const [subject,topic,prompt,answer] of samples) {
+    const {items,units} = await loadCurriculum(10,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
