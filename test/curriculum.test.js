@@ -13,6 +13,7 @@ test('12 个年级的每个学科都有可答题库，并兼容所有玩法',asy
     assert.deepEqual(Object.keys(pack).sort(),[...subjects].sort(),grade);
     for (const subject of subjects) {
       const {items,units} = pack[subject];
+      assert.ok(items.length >= 100,grade + '.' + subject + ' 只有 ' + items.length + ' 题');
       assert.equal(new Set(items.map(questionKey)).size,items.length,grade + '.' + subject);
       for (const item of items) {
         assert.ok(units.includes(item.topic));
@@ -630,6 +631,18 @@ test('高三美术和艺术涵盖影像创作与舞台排演，各有至少百�
     assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
     assert.ok(units.includes(topic));
     assert.ok(items.some(item => item.topic === topic && item.answer === answer));
+  }
+});
+
+test('高三体育、俄语和日语涵盖赛事组织、复合句和海洋保护',async () => {
+  for (const [subject,topic,clue,answer] of [
+    ['pe','赛事组织','打平后有不同说法，裁判无法决定续赛方式','赛前公布并确认平局处理规则'],
+    ['russian','带关联词的复合句','请告诉我最近的地铁站在哪里。','Скажите, где находится ближайшая станция метро.'],
+    ['japanese','海洋保护','我们调查了海边捡到的垃圾种类。','海岸で拾ったごみの種類を調べました。'],
+  ]) {
+    const {items,units} = await loadCurriculum(12,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt.endsWith('：' + clue))?.answer,answer);
   }
 });
 
