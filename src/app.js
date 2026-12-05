@@ -826,8 +826,11 @@ function gameBoard(match,engine) {
   const compactClock = el('strong',{class:'game-clock compact-clock'});
   const scenes = engine.state.map((state,i) => {
     const detail = el('span',{class:'game-progress'});
-    const field = el('div',{class:mode === 'board' ? 'game-field board-track' : 'game-field','aria-hidden':true});
-    const cells = mode === 'dig' ? Array.from({length:12},() => el('span',null,'？')) :
+    const manual = !match.bot || i === 0;
+    const field = el('div',{class:mode === 'board' ? 'game-field board-track' : 'game-field',
+      'aria-hidden':mode !== 'dig' || !manual ? true : null});
+    const cells = mode === 'dig' ? Array.from({length:12},(_,cell) => manual ?
+      button('？',() => engine.selectDig(i,cell)) : el('span')) :
       mode === 'jump' ? Array.from({length:13},() => el('span',null,'▰')) :
       mode === 'maze' || mode === 'snake' ? Array.from({length:16},() => el('span')) :
       mode === 'runner' ? Array.from({length:engine.target + 1},(_,i) => el('span',null,i === engine.target ? '旗' :
@@ -837,10 +840,14 @@ function gameBoard(match,engine) {
       },i === 0 ? '始' : i === engine.target ? '终' : i)) :
       Object.hasOwn(totals,mode) ? Array.from({length:engine.target},() => el('span')) : [];
     const marker = el('span',{class:'game-marker'},mode === 'jump' ? '🐸' : '🏎️');
+    const stackGuide = mode === 'stack' ? el('strong',{class:'stack-guide'}) : null;
+    const stackChoices = mode === 'stack' && manual ? ['左','中','右'].map((name,j) =>
+      button(name,() => engine.selectStack(i,j - 1),{'aria-label':'方块落在' + name + '侧'})) : [];
     for (const cell of cells) field.append(cell);
     if (mode === 'jump' || mode === 'race') field.append(marker);
-    return {state,detail,field,cells,marker,panel:el('div',{class:'game-lane'},el('strong',null,match.names[i]),
-      detail,mode === 'tug' || engine.duration ? null : field)};
+    return {state,detail,field,cells,marker,stackGuide,stackChoices,manual,panel:el('div',{class:'game-lane'},
+      el('strong',null,match.names[i]),detail,mode === 'tug' || engine.duration ? null : field,stackGuide,
+      stackChoices.length ? el('div',{class:'stack-choices'},stackChoices) : null)};
   });
   const rope = el('div',{class:'game-rope','aria-hidden':true},el('span',null,'🚩'));
   const ropeStatus = el('strong',{class:'rope-status',role:'status'});
@@ -867,8 +874,9 @@ function gameBoard(match,engine) {
       rope.classList.toggle('rope-highlight',point || engine.tugReversal);
       if (ropeStatus.textContent !== text) ropeStatus.textContent = text;
     }
-    for (const [i,{state,detail,cells,marker}] of scenes.entries()) {
+    for (const [i,{state,detail,cells,marker,stackGuide,stackChoices,manual}] of scenes.entries()) {
       const {progress,lives,opened} = state;
+      const {phase,feedback} = engine.players[i];
       detail.textContent = mode === 'snake' ? (progress + 1) + ' / ' + (engine.target + 1) + ' 节' :
         mode === 'defense' ? progress + ' / ' + engine.target + ' 波 · 防御塔 ' + state.towers + ' · 城墙 ' + lives :
         mode === 'balloon' ? progress + ' 分' + (engine.players[i].feedback?.correct ?
@@ -880,7 +888,8 @@ function gameBoard(match,engine) {
           ' · 冲刺！答对即到终点' : ' · 答对前进 ' + engine.nextStride(i) + '%' : '') :
         mode === 'dig' ? progress + ' / 3 宝石' :
         engine.duration ? progress + ' 分' : Object.hasOwn(totals,mode) ? progress + ' / ' + engine.target + ' ' + totals[mode] +
-          (mode === 'board' && state.roll ? ' · 🎲 ' + state.roll + ' 点' : '') :
+          (mode === 'board' && state.roll ? ' · 🎲 ' + state.roll + ' 点' : '') +
+          (mode === 'fish' && feedback ? feedback.correct ? ' · 咬钩！' : ' · 空竿' : '') :
           Math.max(0,(i === 0 ? -1 : 1) * engine.pull) + ' / 5';
       if (mode === 'snake') {
         const body = Array.from({length:progress + 1},(_,step) => snakeRoute[(state.head - step + snakeRoute.length) % snakeRoute.length]);
@@ -905,6 +914,25 @@ function gameBoard(match,engine) {
           cell.classList.toggle('at',step === progress);
           cell.classList.toggle('exit',step === engine.target);
         }
+      } else if (mode === 'stack') {
+        const preview = engine.stackPreview(i);
+        const text = feedback?.correct && !state.stackStable ? '答对了，但重心偏出，未加层' :
+          (preview.width === 3 ? '宽块' : '窄块') + (preview.stable ? ' · 落点稳' : ' · 落点会翻');
+        if (stackGuide.textContent !== text) stackGuide.textContent = text;
+        for (const [j,btn] of stackChoices.entries()) {
+          btn.setAttribute('aria-pressed',j - 1 === preview.position);
+          btn.disabled = phase !== 'answering' || engine.status !== 'fighting';
+        }
+        for (const [j,cell] of cells.entries()) {
+          const block = state.blocks[j] ?? (j === progress ? preview : null);
+          cell.classList.toggle('scored',j < progress);
+          cell.classList.toggle('stack-preview',j === progress);
+          cell.classList.toggle('stack-unstable',j === progress && !preview.stable);
+          if (block) {
+            cell.style.setProperty('--block-width',block.width === 3 ? '44%' : '24%');
+            cell.style.setProperty('--block-shift',block.position * 16 + '%');
+          }
+        }
       } else if (Object.hasOwn(totals,mode)) {
         for (const [index,cell] of cells.entries()) cell.classList.toggle('scored',index < progress);
       }
@@ -916,9 +944,20 @@ function gameBoard(match,engine) {
         if (mode === 'race') marker.classList.toggle('race-boost',engine.players[i].combo >= 2);
       }
       if (mode === 'dig') for (const [index,cell] of cells.entries()) {
-        if (!opened.includes(index)) continue;
-        cell.classList.add('dug');
-        cell.textContent = engine.gems.has(index) ? '💎' : '·';
+        const dug = opened.includes(index), gem = dug && engine.gems.has(index);
+        const clue = !gem && (dug || engine.surveyed.includes(index)) ? engine.digClue(index) : null;
+        const selected = index === engine.digTarget(i);
+        const label = gem ? '💎' : clue ?? '？';
+        if (cell.textContent !== String(label)) cell.textContent = label;
+        cell.classList.toggle('dug',dug);
+        cell.classList.toggle('dig-clue',clue != null);
+        cell.classList.toggle('dig-target',selected);
+        if (manual) {
+          cell.disabled = dug || phase !== 'answering' || engine.status !== 'fighting';
+          cell.setAttribute('aria-pressed',selected);
+          cell.setAttribute('aria-label','第 ' + (Math.floor(index / 4) + 1) + ' 行第 ' + (index % 4 + 1) +
+            ' 列：' + (gem ? '已找到宝石' : clue != null ? '相邻宝石 ' + clue + ' 颗' : '未勘察'));
+        }
       }
     }
   }
@@ -927,7 +966,7 @@ function gameBoard(match,engine) {
     const {marker,field,cells,state} = scenes[event.side];
     if (mode === 'jump') {
       marker.animate([{translate:'0 0'},{translate:'0 ' + (event.type === 'correct' ? '-1.25rem' : '1rem')},{translate:'0 0'}],{duration:350});
-    } else if (mode === 'stack' && event.type !== 'correct') {
+    } else if (mode === 'stack' && (event.type !== 'correct' || !state.stackStable)) {
       field.animate([{rotate:'0deg'},{rotate:'-5deg'},{rotate:'5deg'},{rotate:'0deg'}],{duration:320});
     } else if ((mode === 'shoot' || mode === 'fish' || mode === 'stack') && event.type === 'correct') {
       cells[state.progress - 1]?.animate([{scale:'.25',translate:'0 -.55rem'},{scale:'1',translate:'0 0'}],{duration:260});
@@ -1143,7 +1182,7 @@ function battle(screen) {
         ui.drawnQuestion = q;
         if (player.feedback) {
           ui.feedback.replaceChildren(...(player.feedback.correct ? ['答对！'] : [
-            '上次作答' + (player.feedback.choice === null ? '超时' : '错误') +
+            (player.feedback.choice === null ? '上次作答超时' : game === 'match' ? '配对不符，原卡保留' : '上次作答错误') +
               ' · 正确答案：' + (numeric ? q.answer : q.options[q.answer]),
             el('span',{class:'explanation'},explainQuestion(q)),
           ]));

@@ -3,14 +3,14 @@ import {Battle} from './engine.js';
 export const games = {
   arena:{name:'擂台对战',icon:'⚔️',rule:'连击、护盾与必杀技'},
   jump:{name:'跳一跳',icon:'🐸',rule:'连对跳得更远，答错会掉一条命'},
-  dig:{name:'挖宝藏',icon:'💎',rule:'答对挖一格，找齐三颗宝石'},
+  dig:{name:'挖宝藏',icon:'💎',rule:'看四邻线索选地块，答对才挖；找齐三颗宝石'},
   tug:{name:'拔河',icon:'🪢',rule:'答对拉绳，夺下胜利旗'},
   mole:{name:'打地鼠',icon:'🐹',rule:'在局时内点中正确的地鼠得分（默认 45 秒）'},
   race:{name:'赛车',icon:'🏎️',rule:'答对加速，先到终点获胜'},
   shoot:{name:'飞机射击',icon:'✈️',rule:'选中正确目标开火，击落六架得胜'},
   maze:{name:'迷宫寻路',icon:'🧭',rule:'方向每题打乱，答对才前进；答错或超时损失一次机会'},
-  stack:{name:'叠高塔',icon:'🧱',rule:'答对加一层，答错塔身摇晃，先叠满八层获胜'},
-  fish:{name:'钓鱼',icon:'🎣',rule:'钓起带正确答案的鱼，先钓满五条获胜'},
+  stack:{name:'叠高塔',icon:'🧱',rule:'选好落点再答题，方块重心落在下层内才站稳；叠满八层获胜'},
+  fish:{name:'钓鱼',icon:'🎣',rule:'鱼形不提示答案；选对才咬钩，先钓满五条获胜'},
   blitz:{name:'限时快问快答',icon:'⚡',rule:'在局时内每答对一题得一分（默认 30 秒）'},
   match:{name:'答题连连看',icon:'🧩',rule:'为高亮题目找到配对的答案，消除两组卡片获胜'},
   board:{name:'大富翁棋盘',icon:'🎲',rule:'先答对再掷骰，按点数前进，先到终点获胜'},
@@ -51,6 +51,12 @@ export class SideGame extends Battle {
     if (mode === 'runner') for (const state of this.state) state.checkpoint = 0;
     if (mode === 'defense') for (const state of this.state) Object.assign(state,{towers:0,clears:0});
     this.gems = gems;
+    if (mode === 'dig') {
+      const ground = this.state[0].order.filter(cell => !gems.has(cell));
+      const positive = ground.find(cell => this.digClue(cell) > 0);
+      this.surveyed = [positive,ground.find(cell => this.digClue(cell) === 0) ?? ground.find(cell => cell !== positive)];
+    }
+    if (mode === 'stack') for (const state of this.state) state.blocks = [];
     this.pull = 0;
   }
   remaining(now) {
@@ -99,13 +105,48 @@ export class SideGame extends Battle {
     const stride = this.mode === 'jump' ? Math.min(3,combo + 1) : 10 + 2 * Math.min(combo,5);
     return Math.min(this.target - progress,stride);
   }
+  digClue(index) {
+    const col = index % 4, row = Math.floor(index / 4);
+    return [...this.gems].filter(cell => Math.abs(cell % 4 - col) + Math.abs(Math.floor(cell / 4) - row) === 1).length;
+  }
+  digTarget(side) {
+    const {opened,order,digChoice} = this.state[side];
+    return digChoice ?? order.find(cell => !opened.includes(cell));
+  }
+  selectDig(side,cell) {
+    if (this.mode !== 'dig' || this.status !== 'fighting' || this.players[side].phase !== 'answering' ||
+        !this.state[side].order.includes(cell) || this.state[side].opened.includes(cell)) return;
+    this.state[side].digChoice = cell;
+  }
+  stackPreview(side) {
+    const {blocks,stackChoice} = this.state[side];
+    const base = blocks.at(-1) ?? {position:0,width:3};
+    const position = stackChoice ?? base.position;
+    const width = blocks.length % 2 === 0 ? 3 : 1;
+    return {position,width,stable:Math.abs(position - base.position) < base.width / 2};
+  }
+  selectStack(side,position) {
+    if (this.mode !== 'stack' || this.status !== 'fighting' || this.players[side].phase !== 'answering' ||
+        ![-1,0,1].includes(position)) return;
+    this.state[side].stackChoice = position;
+  }
   onCorrect(side) {
     const state = this.state[side], combo = this.players[side].combo;
     if (this.mode === 'jump' || this.mode === 'race') state.progress += this.nextStride(side,combo - 1);
     if (this.mode === 'dig') {
-      const index = state.order[state.opened.length];
+      const index = this.digTarget(side);
       state.opened.push(index);
+      state.digChoice = null;
       if (this.gems.has(index)) state.progress++;
+    }
+    if (this.mode === 'stack') {
+      const block = this.stackPreview(side);
+      state.stackStable = block.stable;
+      if (block.stable) {
+        state.blocks.push(block);
+        state.progress++;
+      }
+      state.stackChoice = null;
     }
     if (this.mode === 'tug') {
       this.pull += side === 0 ? -1 : 1;
@@ -138,7 +179,7 @@ export class SideGame extends Battle {
         state.progress++;
       }
     }
-    if (['mole','blitz','shoot','maze','stack','fish'].includes(this.mode)) state.progress++;
+    if (['mole','blitz','shoot','maze','fish'].includes(this.mode)) state.progress++;
     if (this.target && state.progress >= this.target) this.finish(side);
     return {type:'correct',side};
   }

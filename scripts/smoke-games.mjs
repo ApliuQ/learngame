@@ -1364,6 +1364,11 @@ async function check(name,[width,height,mobile],browser) {
         /0 \/ 8 路口 · 剩余 2 次机会/);
       const {use} = practiceControls(cdp);
       const controlMethod = name === 'phone' ? 'touch' : 'keyboard';
+      if (mode === 'fish') assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/空竿/);
+      if (mode === 'match') {
+        assert.match(await evaluate(() => document.querySelector('.side-0 .feedback').textContent),/配对不符，原卡保留/);
+        assert.equal(await evaluate(() => document.querySelector('.side-0 .pair-active').getAttribute('aria-current')),'true');
+      }
       await use('.battle-bar > button:first-child',controlMethod);
       const pausedPrompt = await evaluate(() => document.querySelector('.side-0 .prompt').textContent);
       await use('[data-battle-restart]',controlMethod);
@@ -1384,8 +1389,19 @@ async function check(name,[width,height,mobile],browser) {
       assert.ok(await perform(1,false,'touch'));
       await wait(() => document.querySelector('.side-1 .explanation')?.textContent);
       await wait(buttonFor,0,true);
+      if (mode === 'dig') {
+        await use('.game-lane:first-child button.dig-clue:not(.dig-target)',controlMethod);
+        await wait(() => document.querySelector('.game-lane:first-child .dig-clue.dig-target[aria-pressed=true]'));
+      }
+      if (mode === 'stack') {
+        await use('.game-lane:first-child .stack-choices button:last-child',controlMethod);
+        await wait(() => document.querySelector('.game-lane:first-child .stack-preview').style.getPropertyValue('--block-shift') === '16%');
+      }
       assert.ok(await perform(0,true,'touch'));
       await wait(() => document.querySelector('.side-0 .feedback')?.textContent === '答对！');
+      if (mode === 'dig') assert.equal(await evaluate(() => document.querySelectorAll('.game-lane:first-child .dug.dig-clue').length),1);
+      if (mode === 'stack') assert.equal(await evaluate(() => document.querySelector('.game-lane:first-child .scored').style.getPropertyValue('--block-shift')),'16%');
+      if (mode === 'fish') assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/咬钩/);
       await wait(buttonFor,1,true);
       assert.ok(await perform(1,true,'keyboard'));
       await wait(() => document.querySelector('.side-1 .feedback')?.textContent === '答对！');

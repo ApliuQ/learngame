@@ -45,6 +45,41 @@ test('挖宝藏每次答对只挖一格，找到三颗宝石才获胜',() => {
   assert.equal(digging.summary().winner,0);
 });
 
+test('挖宝藏线索只数四邻，选中的地块不会因答错或重复选择而开启',() => {
+  const engine = game('dig');
+  const first = engine.surveyed.find(cell => engine.digClue(cell) > 0);
+  const col = first % 4, row = Math.floor(first / 4);
+  const neighbors = [row > 0 ? first - 4 : -1,row < 2 ? first + 4 : -1,
+    col > 0 ? first - 1 : -1,col < 3 ? first + 1 : -1];
+  assert.equal(engine.digClue(first),neighbors.filter(cell => engine.gems.has(cell)).length);
+  engine.selectDig(0,first);
+  play(engine,0,200,false);
+  assert.equal(engine.digTarget(0),first);
+  assert.deepEqual(engine.state[0].opened,[]);
+  play(engine,0,300);
+  assert.deepEqual(engine.state[0].opened,[first]);
+  assert.equal(engine.state[0].progress,0);
+  engine.selectDig(0,first);
+  assert.notEqual(engine.digTarget(0),first);
+  assert.deepEqual(engine.state[1].opened,[]);
+});
+
+test('叠高塔落点需有支撑，失稳不加层也不记为学科错题',() => {
+  const engine = game('stack');
+  engine.selectStack(0,1);
+  play(engine,0,200);
+  assert.deepEqual(engine.stackPreview(0),{position:1,width:1,stable:true});
+  play(engine,0,300);
+  engine.selectStack(0,0);
+  assert.equal(engine.stackPreview(0).stable,false);
+  play(engine,0,400);
+  assert.equal(engine.state[0].progress,2);
+  assert.equal(engine.state[0].stackStable,false);
+  assert.equal(engine.summary().players[0].missed.length,0);
+  play(engine,0,500);
+  assert.equal(engine.state[0].progress,3);
+});
+
 test('拔河两侧拉力可抵消，赛车先到终点获胜',() => {
   const tug = game('tug'), race = game('race');
   play(tug,1,200);

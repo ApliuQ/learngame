@@ -191,7 +191,10 @@ small,.muted { color:var(--muted); }
 .game-jump .game-field { display:flex; align-items:end; justify-content:space-between; color:#77d6ae; font-size:clamp(.5rem,1.1vw,1rem); }
 .game-jump .jump-landing { color:#fff1a0; outline:1px solid currentColor; border-radius:.15rem; }
 .game-dig .game-field { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.25rem; }
-.game-dig .game-field span { text-align:center; background:#725339; border-radius:.22rem; }
+.game-dig .game-field > * { display:grid; place-items:center; min-width:0; min-height:36px; padding:0;
+  text-align:center; background:#725339; border-radius:.35rem; color:#fff0c2; }
+.game-dig .game-field .dig-clue { background:#554560; }
+.game-dig .game-field .dig-target { outline:2px solid var(--gold); outline-offset:-2px; }
 .game-dig .game-field .dug { background:#483048; animation:uncover .28s ease-out; }
 .game-race .game-field { background:repeating-linear-gradient(90deg,#362e4c 0 12%,#817783 12% 14%); border-block:2px solid #f9d987; }
 .game-race .game-field::after { position:absolute; right:0; bottom:0; content:'🏁'; }
@@ -212,9 +215,16 @@ small,.muted { color:var(--muted); }
 .game-maze .game-field .at { background:#9bf3cb; }
 .maze-options button::before { content:attr(data-direction); display:block; color:inherit; font-size:.8em; opacity:.88; }
 .game-stack .game-field { display:flex; flex-direction:column-reverse; align-items:center; justify-content:flex-start; gap:.12rem; min-height:4.9rem; transform-origin:50% bottom; background:#302b44; }
-.game-stack .game-field span { display:none; width:45%; height:.43rem; border-radius:.14rem; background:#f7bb6f; border:1px solid #332641; }
+.game-stack .game-field span { display:none; position:relative; left:var(--block-shift,0%); width:var(--block-width,44%);
+  height:.48rem; border-radius:.14rem; background:#f7bb6f; border:1px solid #332641; }
 .game-stack .game-field .scored { display:block; }
 .game-stack .game-field .scored:nth-child(even) { background:#8edbc4; }
+.game-stack .game-field .stack-preview { display:block; background:none; border:1px dashed #b9f8cc; }
+.game-stack .game-field .stack-unstable { border-color:#ff9eac; }
+.stack-guide { color:var(--gold); font-size:.84rem; }
+.stack-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.2rem; width:100%; }
+.stack-choices button { padding:.2rem 0; }
+.stack-choices button[aria-pressed=true] { border-color:var(--gold); color:var(--gold); }
 .game-shoot .game-field, .game-fish .game-field { display:flex; gap:.35rem; justify-content:center; align-items:center; background:#23384f; }
 .game-fish .game-field { background:repeating-linear-gradient(0deg,#193e53 0 .5rem,#214d61 .5rem 1rem); }
 .game-shoot .game-field span, .game-fish .game-field span { width:clamp(.7rem,3vw,1.6rem); aspect-ratio:1; border:1px dashed #c1d7de; border-radius:.2rem; }
@@ -227,6 +237,8 @@ small,.muted { color:var(--muted); }
   width:4px; height:1.2rem; background:#ffe58e; border-radius:1rem; pointer-events:none; animation:shot-trail .3s ease-out both; }
 @keyframes shot-trail { from { translate:0 2.5rem; scale:1 1.4; } to { translate:0 -.5rem; opacity:.25; scale:1 .35; } }
 .fish-options button::before { clip-path:polygon(0 50%,20% 23%,48% 13%,70% 38%,100% 15%,95% 50%,100% 85%,70% 62%,48% 87%,20% 77%); }
+.fish-options button:nth-child(2n)::before { transform:scaleX(-1); }
+.fish-options button:nth-child(n+3)::before { width:1em; height:.72em; }
 .board-track { display:grid; grid-template:repeat(5,1fr) / repeat(5,1fr); gap:.18rem; max-width:10rem; }
 .board-track span { display:grid; place-items:center; min-height:1.2rem; background:#353b59; border-radius:.2rem; font-size:.7rem; }
 .board-track .exit { outline:2px solid #f8d978; outline-offset:-2px; }
@@ -252,6 +264,7 @@ small,.muted { color:var(--muted); }
 .prompt.pair-prompts:not(:empty) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; font-size:clamp(.8rem,2vw,1.1rem); }
 .pair-prompts span { padding:.32rem; border:1px solid #536086; border-radius:.32rem; color:#c0c9e0; overflow-wrap:anywhere; }
 .pair-prompts .pair-active { border-color:#f8d978; color:#f8d978; }
+.pair-prompts .pair-active::before { content:'待配对' / ''; display:block; color:#f8d978; font-size:.73em; }
 .pair-prompts span[hidden], .match-options button[hidden] { display:block; visibility:hidden; }
 .shoot-options button.correct::before, .fish-options button.correct::before { animation:target-hit .35s ease-out; }
 @keyframes target-hit { to { translate:0 -.6em; scale:.2; opacity:.2; } }
