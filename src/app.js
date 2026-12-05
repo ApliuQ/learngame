@@ -33,6 +33,7 @@ const learningGames = {
   'food-web':{name:'生态接力站',rule:'搭建食物网，观察食物中断时能量如何传递',style:'food-panel',load:() => import('./learning/food-web.js')},
   'idiom-chain':{name:'成语驿路',rule:'用成语首尾接龙，经过指定词义的驿站',style:'idiom-panel',load:() => import('./learning/idiom-chain.js')},
   'poetry-flight':{name:'飞花茶席',rule:'写下合乎令字与字位的古诗词',style:'poetry-panel',load:() => import('./learning/poetry-flight.js')},
+  listening:{name:'辨音信号站',rule:'听辨近音词，接通正确的英语频道',style:'listening-panel',load:() => import('./learning/listening.js')},
 };
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];

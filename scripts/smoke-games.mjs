@@ -37,6 +37,7 @@ const rhythmOnly = only === 'rhythm';
 const foodWebOnly = only === 'food-web';
 const idiomOnly = only === 'idiom-chain';
 const poetryOnly = only === 'poetry-flight';
+const listeningOnly = only === 'listening';
 const learningControlsOnly = only === 'learning-controls';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
@@ -45,10 +46,10 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || poetryOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || poetryOnly || listeningOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
-  phone:[learningControlsOnly || poetryOnly ? 320 : 390,learningControlsOnly || poetryOnly ? 640 : 844,true],tablet:[1024,768,true],desktop:[1440,900,false],
+  phone:[learningControlsOnly || poetryOnly || listeningOnly ? 320 : 390,learningControlsOnly || poetryOnly || listeningOnly ? 640 : 844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
 const learningMethod = (name,override) => override ?? (name === 'desktop' ? 'keyboard' : 'touch');
 const profile = JSON.stringify({mathFormat:'choice',muted:true,bgm:false,vibration:false,config:{
@@ -1618,6 +1619,85 @@ async function checkPoetry(name,cdp,override) {
   console.log(name + ' · poetry-flight：三档九席通关、组合输入、错令重试、提示、收回、暂停、重开和存档正常（' + method + '）');
 }
 
+async function checkListening(name,cdp,override) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = learningMethod(name,override);
+  const navigate = () => send('Page.navigate',{url:origin + '/?listening-regression#learning?play=listening'});
+  const start = '[data-listening-play]';
+  const choice = n => '[data-listening-choice="' + n + '"]';
+  const status = () => document.querySelector('.listening-status')?.textContent;
+  const heading = () => document.querySelector('[data-listening-title]').textContent;
+  const feedback = () => document.querySelector('.listening-feedback')?.textContent;
+  const playSignal = async () => {
+    await use(start,method);
+    await wait(() => document.querySelector('.listening-status')?.textContent.includes('选择频道'));
+  };
+  const select = async n => {
+    if (method === 'touch') {await use(choice(n),method); return;}
+    const key = String(n + 1), code = 'Digit' + key;
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+  };
+  await navigate();
+  await wait(selector => document.querySelector(selector),start);
+  assert.equal(await evaluate(selector => document.querySelector(selector).disabled,choice(0)),true);
+  const mute = '.screen-learning .tools button:first-child';
+  if (!await evaluate(selector => document.querySelector(selector).textContent.includes('开启'),mute)) await use(mute,method);
+  await use(start,method);
+  assert.match(await evaluate(status),/声音已关闭/);
+  await use(mute,method);
+  await playSignal();
+  await use('[data-session-restart]',method);
+  await use('[data-session-confirm]',method);
+  await use(start,method);
+  await use('[data-session-pause]',method);
+  await use('[data-session-resume]',method);
+  assert.equal(await evaluate(selector => document.querySelector(selector).disabled,choice(0)),true);
+  await use('[data-listening-speed]',method);
+  assert.equal(await evaluate(() => document.querySelector('[data-listening-speed]').getAttribute('aria-pressed')),'true');
+  await playSignal();
+  await use('[data-session-restart]',method);
+  await use('[data-session-confirm]',method);
+  await use('[data-listening-speed]',method);
+
+  await evaluate(() => {
+    window.__listeningRandom = Math.random;
+    Math.random = () => .25;
+  });
+  for (const [id,initial] of [['easy','海湾电台'],['medium','月台广播'],['hard','夜航频道']]) {
+    await level(id);
+    assert.match(await evaluate(heading),new RegExp(initial));
+    if (id === 'easy') {
+      await playSignal(); await select(1);
+      assert.match(await evaluate(feedback),/接错频道/);
+      await use('[data-listening-model="1"]',method);
+      await wait(() => document.querySelector('.listening-status')?.textContent.includes('对比播放完毕'));
+      await use('[data-listening-next]',method);
+      await playSignal(); await select(1);
+      assert.match(await evaluate(feedback),/误接两次/);
+      await use('[data-listening-retry]',method);
+      await use('[data-session-restart]',method);
+      await use('[data-session-confirm]',method);
+    }
+    for (let i = 0; i < 9; i++) {
+      await playSignal(); await select(0);
+      assert.match(await evaluate(feedback),/接通正确/);
+      if (id === 'hard' && i === 1) await capturePracticePage(cdp,'listening',override ? name + '-' + method : name);
+      await use('[data-listening-next]',method);
+    }
+    assert.match(await evaluate(heading),/三个站点已联通/);
+    assert.ok(await evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  }
+  await evaluate(() => {Math.random = window.__listeningRandom; window.beforeListeningReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  await wait(() => !window.beforeListeningReload && document.querySelector('[data-listening-play]'));
+  await level('hard');
+  assert.match(await evaluate(() => document.querySelector('.listening-panel .game-best').textContent),/误接 0 次/);
+  await checkPracticeReturn(cdp,use,method,'listening');
+  console.log(name + ' · listening：三档九站通关、音频播放、误接重试、暂停、重开和存档正常（' + method + '）');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -2260,6 +2340,11 @@ async function check(name,[width,height,mobile],browser) {
       await checkPoetry(name,cdp);
       if (poetryOnly && name !== 'desktop') await checkPoetry(name,cdp,'keyboard');
     }
+    if (!only || listeningOnly) {
+      mode = 'listening';
+      await checkListening(name,cdp);
+      if (listeningOnly && name !== 'desktop') await checkListening(name,cdp,'keyboard');
+    }
     if (learningControlsOnly) {
       for (const method of ['touch','keyboard']) {
         mode = 'tangram/' + method;
@@ -2313,6 +2398,7 @@ try {
   if (!only || foodWebOnly) console.log('Chrome：生态接力站覆盖 ' + selected.length + ' 种尺寸');
   if (!only || idiomOnly) console.log('Chrome：成语驿路覆盖 ' + selected.length + ' 种尺寸');
   if (!only || poetryOnly) console.log('Chrome：飞花茶席覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || listeningOnly) console.log('Chrome：辨音信号站覆盖 ' + selected.length + ' 种尺寸');
   if (learningControlsOnly) console.log('Chrome：四款学习游戏在 ' + selected.length + ' 种尺寸均完成触控、键盘及逐档通关');
 } finally {
   browser.close();
