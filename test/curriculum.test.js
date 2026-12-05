@@ -443,6 +443,15 @@ test('高一地理有至少百题，涵盖自然地理和人文地理',async () 
     '选与水移动过程对应的环节：盛行风把海洋上空的水汽带向内陆')?.answer,'水汽输送');
 });
 
+test('高一生物学有至少百题，覆盖分子与细胞及遗传与进化',async () => {
+  const {items,units} = await loadCurriculum(10,'biology');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('孟德尔遗传规律'));
+  assert.equal(items.find(item => item.topic === '物质进出细胞' && item.prompt ===
+    '选该物质进出膜的方式：细胞膜上的钠钾泵消耗 ATP，将钠离子逆浓度梯度运出')?.answer,'主动运输');
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
