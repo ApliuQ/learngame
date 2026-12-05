@@ -1,4 +1,4 @@
-const cacheName = 'word-arena-offline-v6';
+const cacheName = 'word-arena-offline-v7';
 const scope = new URL(self.registration.scope);
 const assets = ['./', './index.html', './style.css', './icon.svg', './manifest.webmanifest',
   './src/app.js', './src/data.js', './src/engine.js', './src/storage.js', './src/audio.js', './src/practice.js',
@@ -16,7 +16,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || !url.href.startsWith(scope.href)) return;
   const key = event.request.mode === 'navigate' ? new URL('./', scope).href : url.href;
-  const optional = onDemand.includes(url.href) || url.href.startsWith(new URL('./src/grades/',scope).href);
+  const optional = onDemand.includes(url.href) || ['./src/grades/','./src/learning/'].some(path =>
+    url.href.startsWith(new URL(path,scope).href));
   if (!optional && !assets.some(asset => new URL(asset, scope).href === key)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);

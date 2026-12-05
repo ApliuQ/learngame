@@ -1,7 +1,7 @@
 import {academies, difficulties, grades, heroes, modeLabels, pictogram, rewardHeroes} from './data.js';
 import {Battle, ClassroomRound, campaignChapters, canPlay, chapterSize, earnedStars, levelCount, levelProfile} from './engine.js';
-import {allLists, badges, dayKey, deleteList, exportLists, getBestScores, getProfile, getProgress, getRecords, getSettings, getWrongBook,
-  importLists, parseWords, putSettings, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
+import {allLists, badges, dayKey, deleteList, exportLists, getBestScores, getLearningBest, getProfile, getProgress, getRecords, getSettings, getWrongBook,
+  importLists, parseWords, putSettings, recordLearningBest, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, explainQuestion, mathFormats, practiceSummary, questionKey, usesNumbers} from './practice.js';
 import {boardRoute, games, SideGame, mazeChoices, mazeRoute, snakeRoute, warmupRules} from './games.js';
@@ -12,7 +12,7 @@ const app = document.getElementById('app');
 let settings = getSettings(), dispose = () => {}, route = '', draftDirty = false, arena = 'word', game = 'arena';
 let grade = null, subject = null, unit = '', stage = 0, pack = null, revision = 0;
 let setupStep = 0, campaignPage = -1, botHero = null, activeMatch = null, completed = null;
-const screens = {home,setup,lists,levels,battle,result,classroom};
+const screens = {home,setup,lists,levels,battle,result,classroom,learning};
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];
 const filtered = filter => allLists().filter(list => filter === '全部' || (filter === '我的' ? !list.builtin : list.grade === filter));
@@ -169,7 +169,8 @@ function fromHash() {
     setupStep = args.get('step') === 'heroes' ? 1 : 0;
     if (['bot','human'].includes(args.get('kind'))) store({opponent:args.get('kind')});
   }
-  route = Object.hasOwn(screens,name) && (name !== 'lists' || customWords()) && (!grade || subject || name === 'home') ? name : 'home';
+  route = Object.hasOwn(screens,name) && (name !== 'lists' || customWords()) &&
+    (!grade || subject || name === 'home' || name === 'learning') ? name : 'home';
   paint();
 }
 function setSetupStep(step) {
@@ -265,7 +266,10 @@ function home(screen) {
         button('英语自定义词表',() => {grade = subject = pack = null; arena = 'word'; go('lists');}),
         button('原二年级综合',() => {grade = subject = pack = null; arena = 'grade2'; go('home');})),
       !grade && (arena !== 'word' || new URLSearchParams(location.hash.split('?')[1]).has('custom')) ?
-        [el('h2',null,arenaName()),gamesMenu()] : null));
+        [el('h2',null,arenaName()),gamesMenu()] : null,
+      el('section',{class:'learning-menu'},el('h2',null,'学习游戏'),
+        button([el('strong',null,'24 点'),el('span',null,'用四张数字牌算出 24')],() => go('learning'),
+          {class:'learning-entry'}))));
   if (!grade) return;
   const render = () => {
     const bank = pack[subject];
@@ -301,6 +305,19 @@ function home(screen) {
       if (token === revision) selection.replaceChildren('无法加载该年级题库。',button('重试',paint));
     });
   }
+}
+function learning(screen) {
+  screen.append(header('学习游戏 · 24 点'));
+  const panel = el('section',{class:'panel make-panel'},'正在加载 24 点…');
+  screen.append(panel);
+  const token = revision;
+  import('./learning/twenty-four.js').then(({mount}) => {
+    if (token !== revision) return;
+    dispose = mount(panel,{el,button,picker,getBest:level => getLearningBest('24',level),
+      recordBest:(level,score) => recordLearningBest('24',level,score)});
+  }).catch(() => {
+    if (token === revision) panel.replaceChildren('无法加载 24 点。',button('重试',paint));
+  });
 }
 function classroom(screen) {
   screen.append(header(arenaName() + ' · 课堂模式'));

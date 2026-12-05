@@ -8,7 +8,8 @@ const chrome = process.env.CHROME_URL ?? 'http://localhost:9335';
 const output = resolve(process.argv[2] ?? 'screenshots');
 const only = process.env.SMOKE_GAME;
 const classroomOnly = only === 'classroom';
-const modes = classroomOnly ? [] : only ? only.split(',') : Object.keys(games);
+const learningOnly = only === '24';
+const modes = classroomOnly || learningOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -127,6 +128,52 @@ async function checkClassroom(name,cdp) {
   console.log(name + ' · classroom：选单元、四队轮流、触控、键盘、截图和并列结算正常');
 }
 
+async function checkTwentyFour(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?learning-regression#home?grade=2'});
+  await wait(() => document.querySelector('.learning-entry'));
+  await evaluate(() => document.querySelector('.learning-entry').click());
+  await wait(() => document.querySelector('[data-card="3"]'));
+  const key = async (key,code) => {
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+  };
+  const touch = async selector => {
+    const point = await evaluate(selector => {
+      const button = document.querySelector(selector);
+      button.scrollIntoView({block:'center'});
+      const r = button.getBoundingClientRect();
+      return {x:r.x + r.width / 2,y:r.y + r.height / 2};
+    },selector);
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'24-' + name + '.png'),Buffer.from(data,'base64'));
+  await key('1','Digit1');
+  await touch('[data-op="+"]');
+  await key('2','Digit2');
+  await key('Backspace','Backspace');
+  assert.equal(await evaluate(() => document.querySelectorAll('[data-card]').length),4);
+  await touch('[data-card="0"]');
+  await key('+','Equal');
+  await touch('[data-card="1"]');
+  await key('1','Digit1');
+  await touch('[data-op="+"]');
+  await key('3','Digit3');
+  await touch('[data-card="0"]');
+  await key('*','Digit8');
+  await touch('[data-card="1"]');
+  assert.match(await wait(() => {
+    const status = document.querySelector('.make-panel [role=status]')?.textContent;
+    return status?.startsWith('成功！') && status;
+  }),/新纪录/);
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => document.querySelector('.make-panel .game-best')?.textContent),/最佳：\d+ 秒/);
+  console.log(name + ' · 24：触控、键盘、撤销、结算、重载存档正常');
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -232,11 +279,16 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'classroom';
       await checkClassroom(name,cdp);
     }
+    if (!only || learningOnly) {
+      mode = '24';
+      await checkTwentyFour(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
   } finally {
     cdp.close();
+    await browser.send('Target.closeTarget',{targetId});
     await browser.send('Target.disposeBrowserContext',{browserContextId});
   }
 }
@@ -251,6 +303,7 @@ try {
   if (failures.length) throw new AggregateError(failures,'Chrome 回归失败');
   if (modes.length) console.log('Chrome：' + selected.length + ' 种尺寸 × ' + modes.length + ' 种玩法，均使用两种输入方式');
   if (!only || classroomOnly) console.log('Chrome：课堂模式覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || learningOnly) console.log('Chrome：24 点覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }

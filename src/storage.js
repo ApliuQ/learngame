@@ -142,6 +142,13 @@ export const getProgress = arena => read(arenaKey('campaign',arena),{unlocked:1,
 export const getWrongBook = arena => read(arenaKey('wrongbook',arena),[]);
 export const getRecords = arena => read(arenaKey('records',arena),{});
 export const getBestScores = arena => read(arenaKey('best',arena),{});
+export const getLearningBest = (game,level) => read('learning.' + game + '.' + level,null);
+export function recordLearningBest(game,level,seconds) {
+  const previous = getLearningBest(game,level);
+  if (!Number.isFinite(seconds) || seconds <= 0 || (previous !== null && seconds >= previous)) return false;
+  write('learning.' + game + '.' + level,seconds);
+  return true;
+}
 export const getProfile = () => ({coins:0,stars:0,wins:0,bestCombo:0,dailyWins:0,daily:null,played:{},unlocked:[],...read('profile',{})});
 export function unlockHero(id) {
   const hero = rewardHeroes.find(h => h.id === id), profile = getProfile();
