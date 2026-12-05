@@ -5,7 +5,7 @@ import {allLists, deleteList, exportLists, getProgress, getRecords, getSettings,
 import {play, setMuted, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, mathFormats, practiceItems, practiceSummary, questionKey, usesNumbers} from './practice.js';
 import {subjectNames} from './subjects.js';
-import {games, SideGame} from './games.js';
+import {games, SideGame, mazeChoices, mazeRoute} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
 
 const app = document.getElementById('app');
@@ -516,30 +516,46 @@ function lists(screen) {
 
 function gameBoard(match,engine) {
   const mode = match.game;
+  const totals = {shoot:'击落',maze:'路口',stack:'层',fish:'条鱼'};
   const board = el('section',{class:'game-board game-' + mode,'aria-label':games[mode].name});
   const clock = el('strong',{class:'game-clock'});
   const scenes = engine.state.map((state,i) => {
     const detail = el('span',{class:'game-progress'});
     const field = el('div',{class:'game-field','aria-hidden':true});
     const cells = mode === 'dig' ? Array.from({length:12},() => el('span',null,'？')) :
-      mode === 'jump' ? Array.from({length:13},() => el('span',null,'▰')) : [];
+      mode === 'jump' ? Array.from({length:13},() => el('span',null,'▰')) :
+      mode === 'maze' ? Array.from({length:16},() => el('span')) :
+      Object.hasOwn(totals,mode) ? Array.from({length:engine.target},() => el('span')) : [];
     const marker = el('span',{class:'game-marker'},mode === 'jump' ? '🐸' : '🏎️');
     for (const cell of cells) field.append(cell);
     if (mode === 'jump' || mode === 'race') field.append(marker);
     return {state,detail,field,cells,marker,panel:el('div',{class:'game-lane'},el('strong',null,match.names[i]),
-      detail,mode === 'tug' || mode === 'mole' ? null : field)};
+      detail,mode === 'tug' || engine.duration ? null : field)};
   });
   const rope = el('div',{class:'game-rope','aria-hidden':true},el('span',null,'🚩'));
   board.append(el('div',{class:'game-heading'},el('strong',null,games[mode].name),el('span',null,games[mode].rule),
-    mode === 'mole' ? clock : null),mode === 'tug' ? rope : null,el('div',{class:'game-lanes'},scenes.map(scene => scene.panel)));
+    engine.duration ? clock : null));
+  if (mode === 'tug') board.append(rope);
+  board.append(el('div',{class:'game-lanes'},scenes.map(scene => scene.panel)));
   function render(now) {
-    if (mode === 'mole') clock.textContent = (engine.status === 'ready' ? 45 : Math.ceil(engine.remaining(now) / 1000)) + ' 秒';
+    if (engine.duration) clock.textContent = Math.ceil((engine.status === 'ready' ? engine.duration : engine.remaining(now)) / 1000) + ' 秒';
     if (mode === 'tug') rope.style.setProperty('--pull',(engine.pull * 8) + '%');
     for (const [i,{state,detail,cells,marker}] of scenes.entries()) {
       const {progress,lives,opened} = state;
       detail.textContent = mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' :
         mode === 'race' ? progress + '%' : mode === 'dig' ? progress + ' / 3 宝石' :
-        mode === 'mole' ? progress + ' 分' : Math.max(0,(i === 0 ? -1 : 1) * engine.pull) + ' / 5';
+        engine.duration ? progress + ' 分' : Object.hasOwn(totals,mode) ? progress + ' / ' + engine.target + ' ' + totals[mode] :
+          Math.max(0,(i === 0 ? -1 : 1) * engine.pull) + ' / 5';
+      if (mode === 'maze') {
+        for (const [step,[x,y]] of mazeRoute.entries()) {
+          const cell = cells[y * 4 + x];
+          cell.classList.toggle('visited',step <= progress);
+          cell.classList.toggle('at',step === progress);
+          cell.classList.toggle('exit',step === engine.target);
+        }
+      } else if (Object.hasOwn(totals,mode)) {
+        for (const [index,cell] of cells.entries()) cell.classList.toggle('scored',index < progress);
+      }
       if (mode === 'jump' || mode === 'race') marker.style.setProperty('--position',(progress / engine.target * 100) + '%');
       if (mode === 'dig') for (const [index,cell] of cells.entries()) {
         if (!opened.includes(index)) continue;
@@ -549,9 +565,15 @@ function gameBoard(match,engine) {
     }
   }
   function animate(event) {
-    if (mode !== 'jump' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const {marker} = scenes[event.side];
-    marker.animate([{translate:'0 0'},{translate:'0 ' + (event.type === 'correct' ? '-1.25rem' : '1rem')},{translate:'0 0'}],{duration:350});
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const {marker,field,cells,state} = scenes[event.side];
+    if (mode === 'jump') {
+      marker.animate([{translate:'0 0'},{translate:'0 ' + (event.type === 'correct' ? '-1.25rem' : '1rem')},{translate:'0 0'}],{duration:350});
+    } else if (mode === 'stack' && event.type !== 'correct') {
+      field.animate([{rotate:'0deg'},{rotate:'-5deg'},{rotate:'5deg'},{rotate:'0deg'}],{duration:320});
+    } else if ((mode === 'shoot' || mode === 'fish' || mode === 'stack') && event.type === 'correct') {
+      cells[state.progress - 1]?.animate([{scale:'.25',translate:'0 -.55rem'},{scale:'1',translate:'0 0'}],{duration:260});
+    }
   }
   render(0);
   return {board,render,animate};
@@ -630,7 +652,7 @@ function battle(screen) {
     const clock = el('span',{class:'clock'});
     const retry = el('span',{class:'retry'});
     const options = [0,1,2,3].map(i => button('—',() => playEvent(engine.answer(side,i,performance.now())),{disabled:true}));
-    const choices = el('div',{class:'options' + (game === 'mole' ? ' mole-options' : '')},options);
+    const choices = el('div',{class:'options ' + game + '-options'},options);
     const computer = side === 1 && !!match.bot;
     const numberInput = el('input',{class:'number-input',type:'text',inputmode:'none',readonly:true,placeholder:'？',
       'aria-label':match.names[side] + '的数字答案',disabled:true});
@@ -692,9 +714,14 @@ function battle(screen) {
             numeric ? (i === 0 ? '数字键 + Enter · W 必杀' : '小键盘 + Enter，或点输入框 · P 必杀') :
               (i === 0 ? 'A S D F · W 必杀' : 'J K L ; · P 必杀');
         }
+        const directions = game === 'maze' ? mazeChoices(engine.state[i].progress,q.answer) : null;
         for (const [j,option] of ui.options.entries()) {
           option.textContent = game === 'mole' ? '🐹 ' + q.options[j] : q.options[j];
           option.className = q.mode === 'en2pic' ? 'picture' : isSubject ? 'subject-option' : '';
+          if (directions) {
+            option.dataset.direction = directions[j];
+            option.setAttribute('aria-label',directions[j] + '：' + q.options[j]);
+          }
         }
         if (q.word.en && rules.speakInBattle && (i === 0 || !match.bot)) speak(q.word.en,true);
       }

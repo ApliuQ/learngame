@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {builtins} from '../src/data.js';
-import {SideGame} from '../src/games.js';
+import {SideGame, mazeChoices, mazeRoute} from '../src/games.js';
 
 const words = builtins[0].words;
 const game = mode => {
@@ -72,4 +72,49 @@ test('打地鼠局时独立于每题时间，暂停不计时，时间到不收�
   const tied = game('mole');
   tied.tick(45100);
   assert.equal(tied.summary().winner,null);
+});
+
+test('飞机、钓鱼和高塔只在答对时增加成绩，并按各自目标结算',() => {
+  for (const [mode,target] of [['shoot',6],['fish',5],['stack',8]]) {
+    const engine = game(mode);
+    play(engine,0,150,false);
+    assert.equal(engine.state[0].progress,0,mode);
+    for (let i = 1; i <= target; i++) {
+      assert.equal(engine.status,'fighting',mode);
+      play(engine,0,200 + i);
+      assert.equal(engine.state[0].progress,i,mode);
+    }
+    const {winner,players} = engine.summary();
+    assert.equal(winner,0,mode);
+    assert.equal(players[0].progress,target,mode);
+    assert.equal(players[0].missed.length,1,mode);
+  }
+});
+
+test('迷宫的正确答案指向下一个路口，答错不会移动',() => {
+  const engine = game('maze');
+  play(engine,0,150,false);
+  assert.equal(engine.state[0].progress,0);
+  const headings = ['→ 右','↓ 下','→ 右','→ 右','↓ 下','← 左','↓ 下','→ 右'];
+  for (const [i,heading] of headings.entries()) {
+    const {answer} = engine.players[0].question;
+    const choices = mazeChoices(engine.state[0].progress,answer);
+    assert.equal(new Set(choices).size,4);
+    assert.equal(choices[answer],heading);
+    play(engine,0,200+i);
+  }
+  assert.equal(engine.state[0].progress,mazeRoute.length-1);
+  assert.equal(engine.summary().winner,0);
+});
+
+test('快问快答暂停时停止计时，并按答对数决胜',() => {
+  const engine = game('blitz');
+  play(engine,0,200);
+  play(engine,1,300,false);
+  engine.pause(1000);
+  assert.equal(engine.remaining(12000),29100);
+  engine.resume(12000);
+  assert.equal(engine.answer(1,engine.players[1].question.answer,41100).type,'timeup');
+  assert.equal(engine.summary().winner,0);
+  assert.equal(engine.summary().elapsed,30000);
 });

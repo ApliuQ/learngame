@@ -66,10 +66,31 @@ small,.muted { color:var(--muted); }
 .game-rope span { position:absolute; left:calc(50% + var(--pull,0%)); top:-.85rem; transition:left .3s; }
 .game-rope::after { content:''; position:absolute; left:50%; height:.8rem; border-left:2px dashed #fff; }
 .mole-options button:not(:disabled) { animation:uncover .32s ease-out; }
+.game-maze .game-field { display:grid; grid-template-columns:repeat(4,1fr); gap:.18rem; max-width:9rem; background:#302b44; padding:.25rem; }
+.game-maze .game-field span { height:.8rem; border-radius:.16rem; background:#4b425b; }
+.game-maze .game-field .visited { background:#47726e; }
+.game-maze .game-field .exit { outline:2px solid #f8d978; outline-offset:-2px; }
+.game-maze .game-field .at { background:#9bf3cb; }
+.maze-options button::before { content:attr(data-direction); display:block; color:inherit; font-size:.8em; opacity:.88; }
+.game-stack .game-field { display:flex; flex-direction:column-reverse; align-items:center; justify-content:flex-start; gap:.12rem; min-height:4.9rem; transform-origin:50% bottom; background:#302b44; }
+.game-stack .game-field span { display:none; width:45%; height:.43rem; border-radius:.14rem; background:#f7bb6f; border:1px solid #332641; }
+.game-stack .game-field .scored { display:block; }
+.game-stack .game-field .scored:nth-child(even) { background:#8edbc4; }
+.game-shoot .game-field, .game-fish .game-field { display:flex; gap:.35rem; justify-content:center; align-items:center; background:#23384f; }
+.game-fish .game-field { background:repeating-linear-gradient(0deg,#193e53 0 .5rem,#214d61 .5rem 1rem); }
+.game-shoot .game-field span, .game-fish .game-field span { width:clamp(.7rem,3vw,1.6rem); aspect-ratio:1; border:1px dashed #c1d7de; border-radius:.2rem; }
+.game-shoot .game-field .scored { background:#f7b974; border:0; clip-path:polygon(50% 0,64% 37%,99% 50%,64% 64%,50% 100%,36% 64%,1% 50%,36% 37%); }
+.game-fish .game-field .scored { background:#9bf3cb; border:0; clip-path:polygon(0 50%,20% 23%,48% 13%,70% 38%,100% 15%,95% 50%,100% 85%,70% 62%,48% 87%,20% 77%); }
+.shoot-options button::before, .fish-options button::before { content:''; display:block; width:1.35em; height:.9em; margin:0 auto .25em; background:currentColor; }
+.shoot-options button::before { clip-path:polygon(50% 0,60% 34%,100% 61%,100% 76%,59% 65%,64% 100%,36% 100%,41% 65%,0 76%,0 61%,40% 34%); }
+.fish-options button::before { clip-path:polygon(0 50%,20% 23%,48% 13%,70% 38%,100% 15%,95% 50%,100% 85%,70% 62%,48% 87%,20% 77%); }
+.shoot-options button.correct::before, .fish-options button.correct::before { animation:target-hit .35s ease-out; }
+@keyframes target-hit { to { translate:0 -.6em; scale:.2; opacity:.2; } }
 @keyframes uncover { from { opacity:0; transform:translateY(.45rem) scale(.9); } to { opacity:1; transform:none; } }
 @media (prefers-reduced-motion:reduce) {
   .game-marker, .game-rope span { transition:none; }
   .game-dig .game-field .dug, .mole-options button:not(:disabled) { animation:none; }
+  .shoot-options button.correct::before, .fish-options button.correct::before { animation:none; }
 }
 .arena-icon { font-size:1.6rem; }
 .home-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.75rem; margin:1.5rem auto; max-width:44rem; }

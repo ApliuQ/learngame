@@ -7,7 +7,24 @@ export const games = {
   tug:{name:'拔河',icon:'🪢',rule:'答对拉绳，夺下胜利旗'},
   mole:{name:'打地鼠',icon:'🐹',rule:'45 秒内点中正确的地鼠得分'},
   race:{name:'赛车',icon:'🏎️',rule:'答对加速，先到终点获胜'},
+  shoot:{name:'飞机射击',icon:'✈️',rule:'选中正确目标开火，击落六架得胜'},
+  maze:{name:'迷宫寻路',icon:'🧭',rule:'在每个路口选择带正确答案的方向，走到出口'},
+  stack:{name:'叠高塔',icon:'🧱',rule:'答对加一层，答错塔身摇晃，先叠满八层获胜'},
+  fish:{name:'钓鱼',icon:'🎣',rule:'钓起带正确答案的鱼，先钓满五条获胜'},
+  blitz:{name:'限时快问快答',icon:'⚡',rule:'30 秒内每答对一题得一分，得分高者获胜'},
 };
+
+export const mazeRoute = [[0,0],[1,0],[1,1],[2,1],[3,1],[3,2],[2,2],[2,3],[3,3]];
+const mazeDirections = [
+  {dx:0,dy:-1,label:'↑ 上'},{dx:1,dy:0,label:'→ 右'},
+  {dx:0,dy:1,label:'↓ 下'},{dx:-1,dy:0,label:'← 左'},
+];
+export function mazeChoices(progress,answer) {
+  const [x,y] = mazeRoute[progress];
+  const [nx,ny] = mazeRoute[progress + 1] ?? mazeRoute[progress];
+  const exit = mazeDirections.findIndex(({dx,dy}) => x + dx === nx && y + dy === ny);
+  return Array.from({length:4},(_,i) => mazeDirections[(i - answer + Math.max(exit,0) + 4) % 4].label);
+}
 
 const shuffle = (n,rng) => {
   const cells = Array.from({length:n},(_,i) => i);
@@ -23,7 +40,8 @@ export class SideGame extends Battle {
     if (!Object.hasOwn(games,mode) || mode === 'arena') throw new Error('未知游戏');
     super(words,{...config,mathFormat:'choice',shields:0},bot,rng);
     this.mode = mode;
-    this.target = {jump:12,dig:3,tug:5,mole:0,race:100}[mode];
+    this.target = {jump:12,dig:3,tug:5,race:100,shoot:6,maze:mazeRoute.length - 1,stack:8,fish:5}[mode] ?? 0;
+    this.duration = {mole:45000,blitz:30000}[mode] ?? 0;
     const gems = mode === 'dig' ? new Set(shuffle(12,rng).slice(0,3)) : new Set();
     this.state = [0,1].map(() => ({progress:0,lives:3,opened:[],order:mode === 'dig' ? shuffle(12,rng) : []}));
     this.gems = gems;
@@ -31,11 +49,11 @@ export class SideGame extends Battle {
   }
   remaining(now) {
     if (this.status === 'paused') now = this.pausedAt;
-    return Math.max(0,45000 - (now - this.started - this.pausedTotal));
+    return Math.max(0,this.duration - (now - this.started - this.pausedTotal));
   }
   tick(now) {
-    if (this.mode === 'mole' && this.status === 'fighting' && !this.remaining(now)) {
-      this.now = this.started + this.pausedTotal + 45000;
+    if (this.duration && this.status === 'fighting' && !this.remaining(now)) {
+      this.now = this.started + this.pausedTotal + this.duration;
       const [left,right] = this.state.map(player => player.progress);
       this.finish(left === right ? null : left > right ? 0 : 1);
       return [{type:'timeup',side:0}];
@@ -43,7 +61,7 @@ export class SideGame extends Battle {
     return super.tick(now);
   }
   answer(side,choice,now) {
-    if (this.mode === 'mole' && this.status === 'fighting' && !this.remaining(now)) return this.tick(now)[0];
+    if (this.duration && this.status === 'fighting' && !this.remaining(now)) return this.tick(now)[0];
     return super.answer(side,choice,now);
   }
   onCorrect(side) {
@@ -59,8 +77,8 @@ export class SideGame extends Battle {
       if (Math.abs(this.pull) === this.target) this.finish(side);
     }
     if (this.mode === 'race') state.progress = Math.min(this.target,state.progress + 10 + 2 * Math.min(combo - 1,5));
-    if (this.mode === 'mole') state.progress++;
-    else if (this.target && state.progress >= this.target) this.finish(side);
+    if (['mole','blitz','shoot','maze','stack','fish'].includes(this.mode)) state.progress++;
+    if (this.target && state.progress >= this.target) this.finish(side);
     return {type:'correct',side};
   }
   onMiss(side,timeout) {
