@@ -3,7 +3,14 @@ import {mathBank} from './math.js';
 
 export default defineGrade(12,{
   chinese:[["文学阅读与写作","选择与描述对应的选项","激烈冲突推动情节发展|戏剧冲突;并列意象在同一主题下连续展开|意象组合;情节先出现结局再说明起因|倒叙;人物所说与观众所知存在反差|戏剧反讽","选择最符合的描述"]],
-  word:[["Environmental protection","选中文意思","emission|排放;conservation|保护;sustainable|可持续的;habitat|栖息地;recycle|回收利用","选择对应的词语"]],
+  word:[
+    ["Environmental protection","选中文意思","emission|排放;conservation|保护;sustainable|可持续的;habitat|栖息地;recycle|回收利用","选择对应的词语"],
+    ["Robots and technology","选中文意思","robot|机器人;sensor|传感器;automation|自动化;program|程序;innovation|创新;simulate|模拟","选择对应的词语"],
+    ["Working with others","选中文意思","cooperation|合作;conflict|冲突;negotiate|协商;compromise|妥协;strategy|策略;empathy|同理心","选择对应的词语"],
+    ["Careers","选中文意思","career|职业生涯;interview|面试;profession|职业;internship|实习;application|申请;resume|简历","选择对应的词语"],
+    ["Global connections","选中文意思","diplomacy|外交;trade|贸易;partnership|伙伴关系;region|区域;overseas|在海外;agreement|协议","选择对应的词语"],
+    ["Reading and evaluating information","选中文意思","source|来源;reliable|可靠的;assumption|假设;conclusion|结论;bias|偏见;evaluate|评估","选择对应的词语"],
+  ],
   politics:[["逻辑与思维","选择与描述对应的选项","接受原命题为假并推导出矛盾|反证法;同一语境用不同意义替换词语|偷换概念;根据具体事例概括一般结论|归纳推理;用一般规则推出个别结论|演绎推理","选择最符合的描述"]],
   history:[["文化交流与传播","选择与描述对应的选项","商队穿越亚洲贸易网络|丝绸之路;纸及其制作知识向西方传播|造纸术外传;不同文明在长期交往中互相采纳元素|文化交流;人口跨区域流动带动文化变化|迁移与文化传播","选择最符合的描述"]],
   geography:[["资源、环境与国家安全","选择与描述对应的选项","区域开发超出生态修复能力|超过环境承载力;自然资源供应结构过度依赖单一路径|供应链脆弱;通过工艺使人均消耗能耗下降|提高资源利用效率;在区域经济活动中兼顾环境与后代利益|可持续发展","选择最符合的描述"]],

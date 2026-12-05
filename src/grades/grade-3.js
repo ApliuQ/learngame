@@ -9,6 +9,11 @@ export default defineGrade(3,{
     ["Our animal friends","选中文意思","cat|猫;dog|狗;fish|鱼;bird|鸟;rabbit|兔子;duck|鸭;bear|熊;monkey|猴子","选对应的英文单词"],
     ["Useful numbers","选对应数字","one|一;two|二;three|三;four|四;five|五;six|六;seven|七;eight|八;nine|九;ten|十","选对应的英语单词"],
     ["Different families","选中文意思","mother|母亲;father|父亲;sister|姐妹;brother|兄弟;grandmother|祖母;grandfather|祖父","选对应的英文单词"],
+    ["Making friends","选中文意思","hello|你好;goodbye|再见;name|名字;friend|朋友;listen|听;say|说","选对应的英文表达"],
+    ["Plants around us","选中文意思","tree|树;flower|花;grass|草;leaf|叶子;seed|种子;root|根","选对应的英文表达"],
+    ["The colourful world","选中文意思","red|红色;blue|蓝色;green|绿色;yellow|黄色;orange|橙色;purple|紫色;white|白色;black|黑色","选对应的英文表达"],
+    ["Tools and senses for learning","选中文意思","pencil|铅笔;book|书;ruler|尺子;ear|耳朵;eye|眼睛;hand|手","选对应的英文表达"],
+    ["Healthy food","选中文意思","milk|牛奶;egg|鸡蛋;apple|苹果;rice|米饭;bread|面包;water|水","选对应的英文表达"],
   ],
   science:[
     ["消化与呼吸","选对应的部位","咀嚼食物|牙齿;吸收大部分营养|小肠;交换氧气和二氧化碳|肺;把食物从口送到胃|食管","选对应的功能"],

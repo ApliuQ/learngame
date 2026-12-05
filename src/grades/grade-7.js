@@ -3,7 +3,14 @@ import {mathBank} from './math.js';
 
 export default defineGrade(7,{
   chinese:[["春与四季","找例句的主要修辞","小草偷偷从土里钻出来|拟人;满天星星像细小的灯|比喻;风把云吹得快跑出天边了|夸张;雨落屋檐、落小路、落田埂|排比","选对应的例句"]],
-  word:[["Daily routines","选对应释义","get up|起床;have breakfast|吃早饭;go to school|上学;take a shower|淋浴;go to bed|上床睡觉;do homework|做作业","选对应英文"]],
+  word:[
+    ["Daily routines","选对应释义","get up|起床;have breakfast|吃早饭;go to school|上学;take a shower|淋浴;go to bed|上床睡觉;do homework|做作业","选对应英文"],
+    ["School life","选中文意思","subject|学科;classmate|同班同学;uniform|校服;timetable|课程表;break time|休息时间;classroom|教室","选对应英文"],
+    ["Food and meals","选中文意思","rice|米饭;vegetable|蔬菜;chicken|鸡肉;fruit|水果;soup|汤;breakfast|早餐","选对应英文"],
+    ["Hobbies and abilities","选中文意思","sing|唱歌;draw|画画;swim|游泳;dance|跳舞;play chess|下国际象棋;play the guitar|弹吉他","选对应英文"],
+    ["Places and directions","选中文意思","bank|银行;park|公园;street|街道;crossing|十字路口;turn left|向左转;across from|在对面","选对应英文"],
+    ["Animals","选中文意思","elephant|大象;tiger|老虎;panda|熊猫;lion|狮子;giraffe|长颈鹿;zebra|斑马","选对应英文"],
+  ],
   civics:[["中学生活","选最合适的做法","竞选班委失利|分析不足并继续参与班级活动;同学被排斥|主动倾听并提供帮助;评价自己|结合事例看优点和不足;遇到学业压力|制定可行计划并寻求支持",""]],
   history:[["中国古代史","选对应的朝代或时期","商鞅变法|战国;首次建立统一的中央集权国家|秦朝;张骞两次出使西域|西汉;贞观之治|唐朝;北宋东京商业繁荣|宋朝;设立宣政院|元朝","选对应的事件"]],
   geography:[["地图与地球","选择对应术语","连接南北两极的半圆|经线;垂直地轴的圆圈|纬线;地表距离和图上距离的缩小关系|比例尺;海拔相同各点组成的闭合线|等高线","选择对应描述"]],

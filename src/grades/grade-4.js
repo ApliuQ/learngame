@@ -8,6 +8,10 @@ export default defineGrade(4,{
   word:[
     ["The weather and us","选中文意思","sunny|晴朗的;rainy|下雨的;cloudy|多云的;windy|有风的;snowy|下雪的;warm|温暖的;cool|凉爽的;hot|炎热的","选对应英文"],
     ["Farms and us","选中文意思","horse|马;cow|奶牛;sheep|羊;hen|母鸡;tomato|番茄;carrot|胡萝卜;potato|马铃薯;bean|豆","选对应英文"],
+    ["Helping at home","选中文意思","clean the floor|清洁地面;wash the dishes|洗碗;make the bed|整理床铺;take out the rubbish|倒垃圾;fold the clothes|叠衣服;water the plants|给植物浇水","选对应的英文表达"],
+    ["Places we live in","选中文意思","kitchen|厨房;bedroom|卧室;bathroom|浴室;living room|客厅;garden|花园;door|门","选对应的英文表达"],
+    ["Going shopping","选中文意思","price|价格;cheap|便宜的;expensive|昂贵的;size|尺码;cash|现金;change|找零","选对应的英文表达"],
+    ["Time for school","选中文意思","classroom|教室;playground|操场;homework|家庭作业;lesson|一节课;clock|时钟;break|课间休息","选对应的英文表达"],
   ],
   civics:[
     ["做文明的消费者","选合适做法","买食品前|查看保质期;付款后|保存购物凭证;商品有缺陷|按规则联系商家;面对广告推荐|比对信息后再选择",""],

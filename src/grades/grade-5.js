@@ -7,6 +7,11 @@ export default defineGrade(5,{
   ],
   word:[
     ["Keeping Healthy","选中文意思","exercise|锻炼;healthy|健康的;vegetable|蔬菜;tooth|牙齿;doctor|医生;hospital|医院;breakfast|早餐;sleep|睡眠","选对应英文"],
+    ["Different friends","选中文意思","helpful|乐于助人的;polite|有礼貌的;quiet|安静的;clever|聪明的;brave|勇敢的;patient|有耐心的","选对应的英文表达"],
+    ["My feelings","选中文意思","happy|高兴的;sad|伤心的;worried|担心的;angry|生气的;excited|兴奋的;proud|自豪的","选对应的英文表达"],
+    ["Our community","选中文意思","community|社区;library|图书馆;hospital|医院;post office|邮局;fire station|消防站;market|市场","选对应的英文表达"],
+    ["Making a travel plan","选中文意思","ticket|车票;hotel|旅馆;luggage|行李;schedule|日程表;map|地图;suitcase|手提箱","选对应的英文表达"],
+    ["Food we eat","选中文意思","noodles|面条;dumplings|饺子;soup|汤;chicken|鸡肉;tofu|豆腐;tea|茶","选对应的英文表达"],
   ],
   civics:[
     ["我们神圣的国土","选和描述对应的地理名称","我国首都|北京;我国面积最大的岛|台湾岛;我国陆地面积最大的省级行政区|新疆维吾尔自治区;我国长江入海相接的海域|东海","选对应说明"],

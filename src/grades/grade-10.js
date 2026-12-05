@@ -3,7 +3,14 @@ import {mathBank} from './math.js';
 
 export default defineGrade(10,{
   chinese:[["文学阅读与写作","选择与描述对应的选项","诗词中寄托情思的具体形象|意象;借古事表达当下想法|用典;借景物写出心情|借景抒情;表面对话实有言外之意|含蓄","选择最符合的描述"]],
-  word:[["Travelling around","选中文意思","destination|目的地;accommodation|住处;transport|运输;journey|旅程;package tour|跟团旅游","选择对应的词语"]],
+  word:[
+    ["Travelling around","选中文意思","destination|目的地;accommodation|住处;transport|运输;journey|旅程;package tour|跟团旅游","选择对应的词语"],
+    ["Teenage life","选中文意思","teenager|青少年;volunteer|志愿者;challenge|挑战;responsibility|责任;adventure|冒险;improve|改善","选择对应的词语"],
+    ["Sports and fitness","选中文意思","athlete|运动员;champion|冠军;strength|力量;compete|竞争;medal|奖牌;stadium|体育场","选择对应的词语"],
+    ["Natural disasters","选中文意思","earthquake|地震;rescue|救援;shelter|避难所;survivor|幸存者;drought|干旱;damage|损害","选择对应的词语"],
+    ["Festivals and celebrations","选中文意思","celebration|庆祝;harvest|收获;custom|习俗;decorate|装饰;festival|节日;lantern|灯笼","选择对应的词语"],
+    ["Languages around the world","选中文意思","native|本地的;dialect|方言;character|文字;symbol|符号;classic|经典作品;global|全球的","选择对应的词语"],
+  ],
   politics:[["经济与社会","选择与描述对应的选项","由价值规律调节的主要手段|市场价格;生产者向政府缴纳的法定款项|税收;为符合条件的居民提供基本生活保障|社会救助;用政府支出和税收影响经济运行|财政政策","选择最符合的描述"]],
   history:[["中外历史纲要","选择与描述对应的选项","明代组织远洋航行|郑和下西洋;秦代推行地方行政制度|郡县制;清朝中期设立议政机构|军机处;西周分授土地人民予诸侯|分封制","选择最符合的描述"]],
   geography:[["地球上的大气","选择与描述对应的选项","空气随热力差异环流|热力环流;地球表面接收太阳短波辐射|地面吸收;二氧化碳吸收地面长波辐射并向地表辐射|温室效应;一般情况下海拔越高气压越低|空气柱重量减少","选择最符合的描述"]],

@@ -4,6 +4,52 @@ const math = (topic,expression,result,steps = [1,2,3]) => {
     options:[answer,...steps.map(d => String(Number(result)+d))]};
 };
 const series = (length,fn) => Array.from({length},(_,i) => fn(i));
+const extensions = {
+  1:i => {
+    const a = 11+i, b = i%9+1;
+    return math('100以内数的认识','比 '+a+' 大 '+b+' 的数是？',a+b);
+  },
+  3:i => {
+    const a = i%9+1,b = i+2;
+    return math('分数的初步认识','把一个整体平均分成 '+b+' 份，其中 '+a+' 份写成 '+a+'/（　），分母是？',b);
+  },
+  4:i => {
+    const a = 20+i,b = i%4+5;
+    return math('三角形','三角形两个内角分别是 '+a+'° 和 '+b+'°，第三个内角是多少度？',180-a-b);
+  },
+  5:i => {
+    const a = i+4,b = i%7+2;
+    return math('长方体和正方体','长方体的长、宽、高分别是 '+a+'、'+b+' 和 3 厘米，体积是多少立方厘米？',3*a*b);
+  },
+  6:i => {
+    const a = i+4,b = i%4+2;
+    return math('比和比例','如果 x : '+a+' = '+b+' : 2，2x 等于多少？',a*b);
+  },
+  7:i => {
+    const a = i+3,b = i%4+1;
+    return math('有理数','−'+a+' + '+b+' 等于多少？',b-a);
+  },
+  8:i => {
+    const n = i+1;
+    return math('勾股定理','直角三角形的两条直角边分别长 '+3*n+' 和 '+4*n+'，斜边长多少？',5*n);
+  },
+  9:i => {
+    const a = i+6,b = i%4+2;
+    return math('反比例函数','反比例函数 y = k/x 的图象经过点 ('+a+', '+b+')，k 等于多少？',a*b);
+  },
+  10:i => {
+    const a = i+5,b = i%5+2;
+    return math('三角函数','半径为 '+a+' 的圆中，圆心角为 π/'+b+' 的扇形弧长乘以 '+b+' 再除以 π，结果是多少？',a);
+  },
+  11:i => {
+    const a = i+2,b = i%7+3;
+    return math('空间向量','向量 (1, '+a+', 0) 与 ('+b+', 2, 1) 的数量积是多少？',b+2*a);
+  },
+  12:i => {
+    const a = i+4;
+    return math('计数原理','从 '+a+' 人中选出两人组成不分职务的小组，有多少种选法？',a*(a-1)/2);
+  },
+};
 function elementary(a,operation,b,topic,limit) {
   const result = operation === '+' ? a+b : operation === '−' ? a-b : operation === '×' ? a*b : a/b;
   return {kind:'math',terms:[a,b],operation,result,limit,expression:a+' '+operation+' '+b,topic};
@@ -70,5 +116,6 @@ export function mathBank(grade) {
       return math('导数与函数','f(x) = '+a+'x² + '+b+'x，在 x = '+c+' 处的导数是多少？',2*a*c+b);
     });
   }
+  if (grade !== 2) items.push(...series(60,extensions[grade]));
   return {items,units:[...new Set(items.map(x => x.topic))]};
 }

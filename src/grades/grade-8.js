@@ -3,7 +3,14 @@ import {mathBank} from './math.js';
 
 export default defineGrade(8,{
   chinese:[["说明文","选择对应的说明方法","桥宽约九米|列数字;以赵州桥为例介绍石拱桥|举例子;这种塔的高度相当于两座楼叠在一起|作比较;桥洞像一轮半月|打比方","选该方法的例子"]],
-  word:[["School and communication","选中文意思","advice|建议;conversation|交谈;dictionary|词典;practice|练习;improve|改善;understand|理解","选英文词汇"]],
+  word:[
+    ["School and communication","选中文意思","advice|建议;conversation|交谈;dictionary|词典;practice|练习;improve|改善;understand|理解","选英文词汇"],
+    ["Health","选中文意思","fever|发烧;cough|咳嗽;stomachache|胃痛;bandage|绷带;rest|休息;temperature|体温","选对应英文"],
+    ["Travel experiences","选中文意思","abroad|在国外;journey|旅行;passenger|乘客;airport|机场;ticket|车票;guidebook|旅行指南","选对应英文"],
+    ["Community and volunteering","选中文意思","volunteer|志愿者;charity|慈善机构;donate|捐赠;collect|收集;repair|修理;companion|伙伴","选对应英文"],
+    ["Stories and reading","选中文意思","character|人物;plot|情节;author|作者;chapter|章节;ending|结局;fiction|虚构作品","选对应英文"],
+    ["Weather and nature","选中文意思","storm|暴风雨;lightning|闪电;flood|洪水;forest|森林;coast|海岸;island|岛屿","选对应英文"],
+  ],
   civics:[["遵守社会规则","选合适做法","图书馆接到电话|到允许通话的地方接听;不确定信息真假|核实来源后再分享;排队有人插队|礼貌提示按序排队;公共设施被损坏|告知管理人员",""]],
   history:[["中国近代史","选对应年份","鸦片战争爆发|1840;《马关条约》签订|1895;武昌起义|1911;五四运动|1919;南昌起义|1927","选该年发生的事件"]],
   geography:[["中国的地理差异","选对应地区","黄土高原大部分位于|北方地区;珠江三角洲位于|南方地区;塔里木盆地位于|西北地区;长江源头位于|青藏地区","选该地区的特征"]],

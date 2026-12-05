@@ -3,7 +3,14 @@ import {mathBank} from './math.js';
 
 export default defineGrade(11,{
   chinese:[["思辨性阅读与表达","选择与描述对应的选项","先承认部分观点再指出不足|辩证分析;用单个不典型事件推断全体|以偏概全;引用有出处的事实支持主张|引证;分别讨论观点在不同条件下是否成立|限定条件","选择最符合的描述"]],
-  word:[["Science and scientists","选中文意思","research|研究;evidence|证据;theory|理论;discover|发现;experiment|实验","选择对应的词语"]],
+  word:[
+    ["Science and scientists","选中文意思","research|研究;evidence|证据;theory|理论;discover|发现;experiment|实验","选择对应的词语"],
+    ["Communication and culture","选中文意思","exchange|交流;interpret|解释;interaction|互动;perspective|视角;adapt|适应;identity|身份","选择对应的词语"],
+    ["Food and culture","选中文意思","ingredient|配料;recipe|食谱;portion|一份;cuisine|菜系;spicy|辛辣的;nutrition|营养","选择对应的词语"],
+    ["Art","选中文意思","exhibition|展览;portrait|肖像;sculpture|雕塑;masterpiece|杰作;realistic|写实的;gallery|美术馆","选择对应的词语"],
+    ["Healthy habits","选中文意思","routine|惯例;discipline|自律;habit|习惯;improve|改善;physical|身体的;mental|心理的","选择对应的词语"],
+    ["Learning across cultures","选中文意思","scholarship|奖学金;campus|校园;seminar|研讨会;qualification|资格;academic|学术的;cooperate|合作","选择对应的词语"],
+  ],
   politics:[["法律与生活","选择与描述对应的选项","依约承担给付义务|履行合同;未经同意擅自使用他人肖像|可能侵害肖像权;相邻不动产之间依法互相提供便利|相邻关系;协助当事人自愿解决纠纷|调解","选择最符合的描述"]],
   history:[["国家制度与社会治理","选择与描述对应的选项","择优录用官员的考试制度|科举制;古代基层编户、治安制度之一|保甲制;北宋缩减地方军政势力的统治方式|加强中央集权;清代对边疆民族事务行使管理职能的机构|理藩院","选择最符合的描述"]],
   geography:[["自然地理基础","选择与描述对应的选项","海底岩石在洋中脊处向外移动|海底扩张;岩层水平挤压后弯曲|褶皱;地表沿破裂面明显错位|断层;流水将冲碎的沙砾向下游移动|搬运","选择最符合的描述"]],

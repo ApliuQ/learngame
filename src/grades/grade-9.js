@@ -3,7 +3,14 @@ import {mathBank} from './math.js';
 
 export default defineGrade(9,{
   chinese:[["议论性文本","选对应概念","文章中心主张|论点;用来支持主张的事实和道理|论据;用证据说明为何主张成立的过程|论证;揭示对方主张或证据的问题|反驳","选最贴切的说明"]],
-  word:[["Learning and cultures","选中文意思","tradition|传统;celebrate|庆祝;review|复习;pronunciation|发音;respect|尊重;custom|习俗","选英文词汇"]],
+  word:[
+    ["Learning and cultures","选中文意思","tradition|传统;celebrate|庆祝;review|复习;pronunciation|发音;respect|尊重;custom|习俗","选英文词汇"],
+    ["Learning methods","选中文意思","memorize|记住;note|笔记;mistake|错误;grammar|语法;pattern|模式;skill|技能","选对应英文"],
+    ["Inventions and materials","选中文意思","invent|发明;discover|发现;metal|金属;plastic|塑料;material|材料;product|产品","选对应英文"],
+    ["Protecting the environment","选中文意思","pollution|污染;recycle|回收利用;waste|废物;reduce|减少;reuse|重复使用;protect|保护","选对应英文"],
+    ["Places and communities","选中文意思","public|公共的;community|社区;museum|博物馆;library|图书馆;neighbour|邻居;traffic|交通","选对应英文"],
+    ["Feelings and choices","选中文意思","confidence|信心;decision|决定;courage|勇气;pressure|压力;promise|承诺;honesty|诚实","选对应英文"],
+  ],
   civics:[["民主与法治","选对应概念","就社区事务征集意见|民主协商;公民通过合法渠道反映问题|依法参与;办事按照公布程序|遵守程序;监督公共权力依法行使|民主监督","选符合概念的做法"]],
   history:[["世界近代史","选相关事实","《共产党宣言》发表|1848;法国大革命爆发|1789;美国独立宣言通过|1776;瓦特改良重要动力装置|蒸汽机","选与事实相符的事件"]],
   physics:[["电路","选对应概念","测量导线中通过的电流|电流表;测量灯泡两端的电势差|电压表;表示导体对电流的阻碍程度|电阻;一段电路电流随电压和电阻变化的定量规律|欧姆定律","选对应说明"]],
