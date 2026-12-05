@@ -300,6 +300,16 @@ test('八年级补编题库各有至少百题，覆盖本年级核心主题',asy
   }
 });
 
+test('九年级语文有至少百题，覆盖诗歌、议论与小说',async () => {
+  const {items,units} = await loadCurriculum(9,'chinese');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('学写小小说'));
+  assert.equal(items.find(item => item.topic === '辨析论证' && item.prompt ===
+    '选能指出该论证问题的分析：只因路灯更换后下了雨，就认定换灯导致降雨')?.answer,
+    '不能仅按时间先后认定因果');
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
