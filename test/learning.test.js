@@ -15,6 +15,20 @@ import {clockLevels,dialValue,hourAngle,shiftTime,targetTime} from '../src/learn
 import {coordinates,destination,geoLevels,latLabel,lonLabel} from '../src/learning/geography.js';
 import {practiceClock} from '../src/learning/session.js';
 import {displayYear,firstInversion,timelineLevels} from '../src/learning/timeline.js';
+import {leverLevels,leverTorques} from '../src/learning/lever.js';
+
+test('杠杆实验三档每项只有一个平衡点，挑战累加两个左力矩',() => {
+  assert.deepEqual(leverTorques([2,3,2,2],4),[8,8]);
+  for (const {tasks} of Object.values(leverLevels)) {
+    assert.equal(tasks.length,3);
+    for (const task of tasks) {
+      assert.equal([1,2,3,4].filter(slot => {
+        const [left,right] = leverTorques(task,slot);
+        return left === right;
+      }).length,1);
+    }
+  }
+});
 
 test('时序档案馆三档各有三页，校对识别最早颠倒处及公元前数字的方向',() => {
   assert.equal(displayYear([221,'秦统一六国',true]),'公元前 221 年');

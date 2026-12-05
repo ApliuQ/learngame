@@ -387,6 +387,15 @@ dialog::backdrop { background:#070923b8; }
 .timeline-order li { padding:.45rem; border-inline-start:2px solid var(--gold); background:#222746; }
 .timeline-moves { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.35rem; }
 .timeline-moves button { min-width:44px; min-height:44px; }
+.lever-panel { max-width:52rem; margin-inline:auto; }
+.lever-figure { padding:2.3rem .35rem 0; margin:.75rem 0; background:#18213b; border-radius:.7rem; }
+.lever-beam { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); grid-template-rows:auto .38rem; transform-origin:center bottom; rotate:var(--tilt); }
+.lever-rail { grid-column:1 / -1; grid-row:2; background:#e3a969; border-radius:.22rem; }
+.lever-weight { grid-row:1; justify-self:center; align-self:end; display:grid; place-items:center; width:1.55rem; aspect-ratio:1; border-radius:.22rem; background:#50769e; color:white; font-weight:bold; }
+.lever-pivot { margin:auto; width:0; border:1rem solid transparent; border-bottom:1.7rem solid #82adc4; border-top:0; }
+.lever-positions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.25rem; }
+.lever-positions button { padding-inline:.15rem; min-height:44px; }
+.lever-positions [aria-pressed="true"] { border-color:var(--gold); color:var(--gold); }
 .fighter { min-width:0; display:grid; gap:.5rem; padding:clamp(.4rem,1.6vw,1.3rem); background:#151c37; border:1px solid var(--hero); border-radius:18px; }
 .fighter-header { display:flex; gap:clamp(.4rem,1vw,1rem); align-items:center; }
 .fighter-header .hero-art { width:clamp(2.75rem,8vw,7rem); margin:0; flex:none; }

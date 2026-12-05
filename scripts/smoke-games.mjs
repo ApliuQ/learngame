@@ -19,6 +19,7 @@ const nonogramOnly = only === 'nonogram';
 const clockOnly = only === 'clock';
 const geographyOnly = only === 'geography';
 const timelineOnly = only === 'timeline';
+const leverOnly = only === 'lever';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
@@ -26,7 +27,7 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -1045,6 +1046,38 @@ async function checkTimeline(name,cdp) {
   console.log(name + ' · timeline：三档通关、错序调整、暂停、重开、返回和刷新存档正常');
 }
 
+async function checkLever(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const slot = value => '[data-lever-slot="' + value + '"]';
+  const status = () => document.querySelector('.lever-panel .learning-session-body [role="status"]')?.textContent;
+  await send('Page.navigate',{url:origin + '/?lever#learning?play=lever'});
+  await wait(() => document.querySelector('[data-lever-title]'));
+  await use(slot(2),method);
+  await checkPracticeSession(cdp,use,method,status,'锁扣已扣好 · 右侧砝码位于第 1 格',name);
+  for (const [id,slots] of Object.entries({easy:[3,2,3],medium:[3,2,4],hard:[4,3,3]})) {
+    await level(id);
+    for (const [index,target] of slots.entries()) {
+      if (id === 'easy' && index === 0) {
+        await use('[data-lever-check]',method);
+        assert.match(await evaluate(status),/左侧下降，右砝码往外移/);
+      }
+      await use(slot(target),method);
+      await use('[data-lever-check]',method);
+      assert.match(await evaluate(status),/横杆平衡/);
+      if (id === 'hard' && index === 0) await capturePracticePage(cdp,'lever',name);
+      await use('[data-lever-next]',method);
+    }
+    assert.match(await evaluate(status),new RegExp('完成 3 项实验，共释放 ' + (id === 'easy' ? 4 : 3) + ' 次'));
+    await checkPracticeReturn(cdp,use,method,'lever');
+  }
+  await evaluate(() => {window.beforeLeverReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeLeverReload && document.querySelector('.lever-panel .game-best')?.textContent),/释放 4 次/);
+  console.log(name + ' · lever：三档通关、力矩反馈、暂停、重开、返回和刷新存档正常');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -1650,6 +1683,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'timeline';
       await checkTimeline(name,cdp);
     }
+    if (!only || leverOnly) {
+      mode = 'lever';
+      await checkLever(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -1681,6 +1718,7 @@ try {
   if (!only || clockOnly) console.log('Chrome：钟楼校时覆盖 ' + selected.length + ' 种尺寸');
   if (!only || geographyOnly) console.log('Chrome：经纬领航覆盖 ' + selected.length + ' 种尺寸');
   if (!only || timelineOnly) console.log('Chrome：时序档案馆覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || leverOnly) console.log('Chrome：支点实验室覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }
