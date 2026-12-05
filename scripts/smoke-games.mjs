@@ -22,8 +22,10 @@ const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
 const arenaBotsOnly = only === 'arena-bots';
+const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly ? [] : only ? only.split(',') : Object.keys(games);
+  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || sceneLabelsOnly ?
+    [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -1179,6 +1181,60 @@ async function checkHomeNavigation(cdp) {
   console.log('phone · home-nav：首屏可直达独立学习游戏，滑到玩法列表末尾仍可按所选玩法开局');
 }
 
+async function checkSceneLabels(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp);
+  if (name === 'phone') await send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
+  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  const launch = '.screen-setup > .actions .primary';
+  const unit = encodeURIComponent('聚落与环境');
+  for (const id of ['shoot','mole','balloon','fish','maze']) {
+    await send('Page.navigate',{url:origin + '/?scene-labels=' + id +
+      '#setup?grade=7&subject=geography&unit=' + unit + '&game=' + id + '&step=heroes&kind=human'});
+    await wait(selector => document.querySelector(selector),launch);
+    const fixture = await send('Runtime.evaluate',{expression:`import('/src/curriculum.js').then(async ({loadGrade}) => {
+      const {geography:bank} = await loadGrade(7);
+      const longItems = bank.items.filter(item => item.topic === '聚落与环境' &&
+        item.options.every(option => option.length >= 20));
+      if (longItems.length < 4) throw new Error('需要至少四道实际长选项题');
+      bank.items.splice(0,bank.items.length,...longItems);
+    })`,awaitPromise:true});
+    assert.equal(fixture.exceptionDetails,undefined,id);
+    await use(launch,name === 'phone' ? 'touch' : 'keyboard');
+    await wait(() => document.querySelectorAll('.options button:not(:disabled)').length === 8);
+    const geometry = await evaluate(() => {
+      const board = document.querySelector('.game-board').getBoundingClientRect();
+      let wrapped = false;
+      const labels = [...document.querySelectorAll('.scene-option-label')];
+      const fits = labels.every(label => {
+        const button = label.closest('button').getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const lines = [...range.getClientRects()];
+        wrapped ||= lines.length > 1;
+        return label.textContent.length >= 20 && button.height >= 44 &&
+          button.top >= board.bottom && lines.every(line => line.left >= button.left &&
+          line.right <= button.right + 1 && line.top >= button.top && line.bottom <= button.bottom);
+      });
+      return {fits,wrapped,width:document.documentElement.scrollWidth,viewport:innerWidth};
+    });
+    assert.ok(geometry.fits && geometry.width <= geometry.viewport,id + '：' + JSON.stringify(geometry));
+    if (name === 'phone') assert.ok(geometry.wrapped,id);
+    const answer = await send('Runtime.evaluate',{expression:`import('/src/curriculum.js').then(async ({loadGrade}) => {
+      const {geography:bank} = await loadGrade(7);
+      const panel = document.querySelector('.side-0');
+      const item = bank.items.find(item => item.prompt === panel.querySelector('.prompt').textContent);
+      return [...panel.querySelectorAll('.scene-option-label')].findIndex(label => label.textContent === item.answer);
+    })`,awaitPromise:true,returnByValue:true});
+    const index = answer.result.value;
+    assert.ok(index >= 0,id);
+    await use('.side-0 .options button:nth-child(' + (index + 1) + ')',name === 'phone' ? 'touch' : 'keyboard');
+    await wait(() => document.querySelector('.side-0 .options button.correct'));
+    await capturePracticePage(cdp,id + '-geography',name);
+    console.log(name + ' · ' + id + '：七年级地理长选项完整显示、无横向溢出，答题命中');
+  }
+}
+
 async function checkArenaBots(name,cdp) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -1263,6 +1319,12 @@ async function check(name,[width,height,mobile],browser) {
     if (arenaBotsOnly) {
       mode = 'arena-bots';
       await checkArenaBots(name,cdp);
+    }
+    if (!only || sceneLabelsOnly) {
+      mode = 'scene-labels';
+      await checkSceneLabels(name,cdp);
+      await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+      await send('Emulation.setEmulatedMedia',{features:[]});
     }
     for (const [round,id] of modes.entries()) {
       mode = id;

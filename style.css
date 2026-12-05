@@ -203,6 +203,7 @@ small,.muted { color:var(--muted); }
 .game-rope.rope-highlight span { filter:drop-shadow(0 0 .45rem #ffdf83); scale:1.25; }
 .rope-status { display:block; color:#fde68a; text-align:center; font-size:.9rem; }
 .mole-options button:not(:disabled) { animation:uncover .32s ease-out; }
+.mole-options button::before { content:'🐹' / ''; margin-inline-end:.2em; }
 .mole-options button.target-selected::after { content:'锤击'; display:block; font-size:.75em; color:inherit; }
 .game-maze .game-field { display:grid; grid-template-columns:repeat(4,1fr); gap:.18rem; max-width:9rem; background:#302b44; padding:.25rem; }
 .game-maze .game-field span { height:.8rem; border-radius:.16rem; background:#4b425b; }
@@ -221,14 +222,10 @@ small,.muted { color:var(--muted); }
 .game-fish .game-field .scored { background:#9bf3cb; border:0; clip-path:polygon(0 50%,20% 23%,48% 13%,70% 38%,100% 15%,95% 50%,100% 85%,70% 62%,48% 87%,20% 77%); }
 .shoot-options button::before, .fish-options button::before { content:''; display:block; width:1.35em; height:.9em; margin:0 auto .25em; background:currentColor; }
 .shoot-options button::before { clip-path:polygon(50% 0,60% 34%,100% 61%,100% 76%,59% 65%,64% 100%,36% 100%,41% 65%,0 76%,0 61%,40% 34%); }
-.shoot-options button { position:relative; overflow:hidden; }
+.shoot-options button { position:relative; }
 .shoot-options button.target-selected::after { content:''; position:absolute; inset-block-start:.5rem; inset-inline-start:calc(50% - 2px);
   width:4px; height:1.2rem; background:#ffe58e; border-radius:1rem; pointer-events:none; animation:shot-trail .3s ease-out both; }
 @keyframes shot-trail { from { translate:0 2.5rem; scale:1 1.4; } to { translate:0 -.5rem; opacity:.25; scale:1 .35; } }
-@media (max-width:680px) {
-  .shoot-duel .fighter-header .hero-art { display:none; }
-  .shoot-duel .subject-prompt { min-height:3rem; }
-}
 .fish-options button::before { clip-path:polygon(0 50%,20% 23%,48% 13%,70% 38%,100% 15%,95% 50%,100% 85%,70% 62%,48% 87%,20% 77%); }
 .board-track { display:grid; grid-template:repeat(5,1fr) / repeat(5,1fr); gap:.18rem; max-width:10rem; }
 .board-track span { display:grid; place-items:center; min-height:1.2rem; background:#353b59; border-radius:.2rem; font-size:.7rem; }
@@ -375,6 +372,19 @@ dialog::backdrop { background:#070923b8; }
 .math-prompt { font-size:clamp(1.03rem,3.65vw,3.7rem); min-height:clamp(3rem,9vh,6rem); }
 .subject-prompt { font-size:clamp(.92rem,2.25vw,2.45rem); padding:.52rem .1rem; }
 .options button.subject-option { font-size:clamp(.8rem,1.5vw,1.45rem); line-height:1.35; padding:.4rem; }
+.scene-duel .options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.scene-duel .options button { min-width:0; }
+.scene-option-label { display:block; overflow-wrap:anywhere; }
+.long-choices .balloon-options button { border-radius:1rem; }
+.fighter:not(.long-choices) .mole-options .scene-option-label { display:inline; }
+.long-choices .shoot-options button.target-selected::after { inset-block-start:.42rem; height:.52rem;
+  animation-name:target-flash; }
+@keyframes target-flash { from { opacity:1; scale:1 .55; } to { opacity:.25; scale:1 1.2; } }
+@media (max-width:680px) {
+  .scene-duel .fighter-header .hero-art { display:none; }
+  .scene-duel .subject-prompt { min-height:3rem; }
+  .long-choices .options button.subject-option { padding:.32rem .24rem; line-height:1.25; }
+}
 .options[hidden],.numeric-pad[hidden] { display:none; }
 .numeric-pad { display:grid; gap:.38rem; }
 .number-input { color:var(--gold); text-align:center; min-height:44px; font-weight:900; font-size:clamp(1rem,2.7vw,1.75rem); padding:.2rem; }
@@ -442,4 +452,5 @@ dialog::backdrop { background:#070923b8; }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { transition:none !important; }
   .screen-battle .battle-content, .result-title { animation:none; }
+  .long-choices .shoot-options button.target-selected::after { animation:none; }
 }
