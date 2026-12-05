@@ -379,6 +379,14 @@ dialog::backdrop { background:#070923b8; }
 .turn-status { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.45rem; color:var(--gold); margin-bottom:.42rem; }
 .duel-help { color:var(--muted); font-size:.85rem; }
 [data-next-turn] { margin-top:.55rem; }
+.timeline-panel { max-width:52rem; margin-inline:auto; }
+.timeline-files { display:flex; flex-wrap:wrap; gap:.5rem; }
+.timeline-files button { min-height:44px; text-align:left; }
+.timeline-panel small { display:block; margin-top:.12rem; color:var(--gold); }
+.timeline-order { display:grid; gap:.4rem; padding-inline-start:1.65rem; }
+.timeline-order li { padding:.45rem; border-inline-start:2px solid var(--gold); background:#222746; }
+.timeline-moves { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.35rem; }
+.timeline-moves button { min-width:44px; min-height:44px; }
 .fighter { min-width:0; display:grid; gap:.5rem; padding:clamp(.4rem,1.6vw,1.3rem); background:#151c37; border:1px solid var(--hero); border-radius:18px; }
 .fighter-header { display:flex; gap:clamp(.4rem,1vw,1rem); align-items:center; }
 .fighter-header .hero-art { width:clamp(2.75rem,8vw,7rem); margin:0; flex:none; }
