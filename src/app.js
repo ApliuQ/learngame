@@ -23,6 +23,7 @@ const learningGames = {
   nonogram:{name:'像素数织',rule:'用行列数字推理，拼出像素图',style:'nonogram-panel',load:() => import('./learning/nonogram.js')},
   clock:{name:'钟楼校时',rule:'拨动表盘，推算时间',style:'clock-panel',load:() => import('./learning/clock.js')},
   geography:{name:'经纬领航',rule:'用经纬网定位航站',style:'geo-panel',load:() => import('./learning/geography.js')},
+  timeline:{name:'时序档案馆',rule:'考证历史事件的先后，修复时间轴',style:'timeline-panel',load:() => import('./learning/timeline.js')},
 };
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];

@@ -14,6 +14,22 @@ import {clues,matches,nonogramLevels,runs} from '../src/learning/nonogram.js';
 import {clockLevels,dialValue,hourAngle,shiftTime,targetTime} from '../src/learning/clock.js';
 import {coordinates,destination,geoLevels,latLabel,lonLabel} from '../src/learning/geography.js';
 import {practiceClock} from '../src/learning/session.js';
+import {displayYear,firstInversion,timelineLevels} from '../src/learning/timeline.js';
+
+test('时序档案馆三档各有三页，校对识别最早颠倒处及公元前数字的方向',() => {
+  assert.equal(displayYear([221,'秦统一六国',true]),'公元前 221 年');
+  assert.equal(firstInversion([[221,'甲',true],[1046,'乙',true],[960,'丙']]),1);
+  assert.equal(firstInversion([[1046,'乙',true],[221,'甲',true],[960,'丙']]),-1);
+  for (const {rounds} of Object.values(timelineLevels)) {
+    assert.equal(rounds.length,3);
+    for (const round of rounds) {
+      assert.ok(firstInversion(round) > 0);
+      const chronology = round.map(([year,,bce]) => bce ? -year : year);
+      assert.equal(new Set(chronology).size,round.length);
+      assert.equal(firstInversion(round.toSorted(([a,,aBce],[b,,bBce]) => (aBce ? -a : a) - (bBce ? -b : b))),-1);
+    }
+  }
+});
 
 test('逐格拨针跨过整点时向前进位或向后借位',() => {
   for (const [hour,minute,step,expected] of [

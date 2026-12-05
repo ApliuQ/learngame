@@ -18,6 +18,7 @@ const marketOnly = only === 'market';
 const nonogramOnly = only === 'nonogram';
 const clockOnly = only === 'clock';
 const geographyOnly = only === 'geography';
+const timelineOnly = only === 'timeline';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
@@ -25,7 +26,7 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -1001,6 +1002,49 @@ async function checkGeography(name,cdp) {
   console.log(name + ' · geography：三档通关、错答反馈、暂停、重开、返回与存档正常');
 }
 
+async function checkTimeline(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const file = i => '[data-timeline-file="' + i + '"]';
+  const check = '[data-timeline-check]';
+  const status = () => document.querySelector('.timeline-panel .learning-session-body [role="status"]')?.textContent;
+  await send('Page.navigate',{url:origin + '/?timeline#learning?play=timeline'});
+  await wait(() => document.querySelector('[data-timeline-title]'));
+  await use(file(0),method);
+  await checkPracticeSession(cdp,use,method,status,'已收录 0 / 3 条档案',name);
+  for (const [id,orders] of Object.entries({
+    easy:[[1,0,2],[2,0,1],[0,2,1]],
+    medium:[[1,3,0,2],[1,3,0,2],[2,0,3,1]],
+    hard:[[1,0,4,3,2],[0,3,1,2,4],[0,3,2,1,4]],
+  })) {
+    await level(id);
+    for (const [page,order] of orders.entries()) {
+      if (id === 'easy' && page === 0) {
+        for (const i of [0,1,2]) await use(file(i),method);
+        await use(check,method);
+        assert.match(await evaluate(status),/第 1 与第 2 条时间先后颠倒/);
+        await use('[data-timeline-position="1"] button:first-child',method);
+        assert.match(await evaluate(() => document.querySelector('[data-timeline-position="0"]').textContent),/秦统一六国/);
+      } else {
+        for (const i of order) await use(file(i),method);
+      }
+      await use(check,method);
+      assert.match(await evaluate(status),/顺序正确/);
+      if (id === 'hard' && page === 0) await capturePracticePage(cdp,'timeline',name);
+      await use('[data-timeline-next]',method);
+    }
+    assert.match(await evaluate(status),new RegExp('完成 3 页史册，共校对 ' + (id === 'easy' ? 4 : 3) + ' 次'));
+    await checkPracticeReturn(cdp,use,method,'timeline');
+  }
+  await evaluate(() => {window.beforeTimelineReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeTimelineReload &&
+    document.querySelector('.timeline-panel .game-best')?.textContent),/校对 4 次/);
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  console.log(name + ' · timeline：三档通关、错序调整、暂停、重开、返回和刷新存档正常');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -1602,6 +1646,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'geography';
       await checkGeography(name,cdp);
     }
+    if (!only || timelineOnly) {
+      mode = 'timeline';
+      await checkTimeline(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -1632,6 +1680,7 @@ try {
   if (!only || nonogramOnly) console.log('Chrome：像素数织覆盖 ' + selected.length + ' 种尺寸');
   if (!only || clockOnly) console.log('Chrome：钟楼校时覆盖 ' + selected.length + ' 种尺寸');
   if (!only || geographyOnly) console.log('Chrome：经纬领航覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || timelineOnly) console.log('Chrome：时序档案馆覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }
