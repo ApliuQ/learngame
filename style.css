@@ -156,6 +156,13 @@ dialog::backdrop { background:#070923b8; }
 .level-avatar .hero-art { width:3.4rem; }
 .level-avatar .hero-glyph { font-size:1.7rem; }
 .level-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.7rem; margin-top:1rem; }
+.campaign-map { margin-top:1rem; }
+.chapter-picker { display:flex; flex-wrap:wrap; gap:.45rem; margin-block:.55rem; }
+.chapter-picker button { display:grid; gap:.16rem; text-align:center; padding:.4rem .6rem; }
+.chapter-picker button.selected small { color:inherit; }
+.chapter-status { color:var(--muted); margin-block:.7rem 0; }
+.level-current { border:2px solid var(--gold); }
+.level-next { color:var(--gold); }
 .level { display:grid; justify-items:center; min-height:clamp(5.5rem,13vh,10rem); align-content:center; gap:.33rem; }
 .level strong { font-size:clamp(1rem,2vw,1.45rem); }
 .level .pill { justify-self:center; }

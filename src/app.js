@@ -1,5 +1,5 @@
 import {academies, difficulties, grades, heroes, modeLabels, pictogram, rewardHeroes} from './data.js';
-import {Battle, canPlay, earnedStars, levelCount, levelProfile} from './engine.js';
+import {Battle, campaignChapters, canPlay, chapterSize, earnedStars, levelCount, levelProfile} from './engine.js';
 import {allLists, badges, dayKey, deleteList, exportLists, getBestScores, getProfile, getProgress, getRecords, getSettings, getWrongBook,
   importLists, parseWords, putSettings, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
@@ -436,13 +436,19 @@ async function begin(list, kind, bot, hero2, name2, level, daily) {
 function levels(screen) {
   const isWord = customWords();
   const progress = getProgress(saveKey());
-  if (campaignPage < 0) campaignPage = Math.floor((progress.unlocked - 1) / 10);
+  if (campaignPage < 0) campaignPage = Math.floor((progress.unlocked - 1) / chapterSize);
   const playable = isWord ? allLists().filter(l => canPlay(l.words)) : [];
   const list = playable.find(l => l.id === settings.listId) || playable[0] || null;
   const page = campaignPage;
+  const chapters = campaignChapters(progress);
+  const current = chapters[page];
   const book = getWrongBook(saveKey());
   const bookTitle = isWord ? '错词本' : '错题本';
-  const changePage = n => {campaignPage = n; paint();};
+  const changePage = n => {
+    campaignPage = n;
+    paint();
+    app.querySelector('.campaign-map button[aria-current=step]')?.focus();
+  };
   const left = el('div',{class:'panel campaign-tools'},
     isWord ? picker('闯关词表',playable.map(l => [l.id,l.name]),list.id,listId => {store({listId}); paint();}) :
       numberFormat() ? mathFormatPicker() : el('p',null,contents()),
@@ -454,21 +460,32 @@ function levels(screen) {
       });
     })),
     button(bookTitle + ' ' + book.length,() => wrongBook(book,bookTitle)));
-  const entries = Array.from({length:10},(_,i) => page * 10 + i + 1).map(level => {
+  const entries = current.levels.map(level => {
     const locked = level > progress.unlocked, stars = progress.stars[level] || 0;
+    const next = level === progress.unlocked && !stars;
     const difficulty = levelProfile(level);
-    return button([el('strong',null,'第 ' + level + ' 关'),level % 10 === 0 ? el('small',{class:'pill'},'首领关') : null,
+    return button([el('strong',null,'第 ' + level + ' 关'),level % chapterSize === 0 ? el('small',{class:'pill'},'首领关') : null,
+      next ? el('small',{class:'level-next'},'推荐下一关') : null,
       el('small',null,'电脑正确率约 ' + pct(difficulty.accuracy)),
       !isWord && !grade ? el('small',null,contents(level)) : null,
       el('span',{class:'stars'},locked ? '🔒 未解锁' : '★'.repeat(stars) + '☆'.repeat(3 - stars))],() => {
       const i = (level - 1) % heroes.length;
       const hero = heroes[i].id === settings.hero1 ? heroes[(i + 25) % heroes.length] : heroes[i];
       begin(list,'campaign',difficulty,hero.id,'第 ' + level + ' 关 · ' + hero.name,level);
-    },{class:'level' + (locked ? ' locked' : ''),disabled:locked});
+    },{class:'level' + (locked ? ' locked' : next ? ' level-current' : ''),disabled:locked});
   });
-  screen.append(header(arenaName() + ' · 单人闯关'),left,el('div',{class:'level-grid'},entries),el('div',{class:'actions center'},
-    button('上一页',() => changePage(page - 1),{disabled:page === 0}),el('span',null,'第 ' + (page + 1) + ' / ' + levelCount / 10 + ' 页'),
-    button('下一页',() => changePage(page + 1),{disabled:(page + 1) * 10 >= levelCount})));
+  const map = el('section',{class:'panel campaign-map','aria-label':'关卡地图'},
+    el('h2',null,'关卡地图'),
+    el('nav',{class:'chapter-picker','aria-label':'选择章节'},chapters.map((chapter,i) => button([
+      el('strong',null,'第 ' + (i + 1) + ' 章'),
+      el('small',null,chapter.locked ? '🔒 未解锁' : '通关 ' + chapter.cleared + ' / ' + chapterSize),
+    ],() => changePage(i),{class:i === page ? 'selected' : '', 'aria-current':i === page ? 'step' : null}))),
+    el('p',{class:'chapter-status'},'第 ' + current.levels[0] + ' 至 ' + current.levels.at(-1) + ' 关 · ⭐ ' +
+      current.stars + ' / ' + chapterSize * 3 + ' · 已通关 ' + current.cleared + ' / ' + chapterSize),
+    el('div',{class:'level-grid'},entries),
+    el('div',{class:'actions center'},button('上一章',() => changePage(page - 1),{disabled:page === 0}),
+      button('下一章',() => changePage(page + 1),{disabled:page === chapters.length - 1})));
+  screen.append(header(arenaName() + ' · 单人闯关'),left,map);
 }
 function reviewRow(item, note) {
   const isMath = item.kind === 'math';

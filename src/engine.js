@@ -272,9 +272,18 @@ export class Battle {
 }
 
 export const levelCount = 50;
+export const chapterSize = 10;
+export function campaignChapters(progress) {
+  return Array.from({length:levelCount / chapterSize},(_,index) => {
+    const levels = Array.from({length:chapterSize},(_,i) => index * chapterSize + i + 1);
+    const stars = levels.map(level => progress.stars[level] || 0);
+    return {levels,cleared:stars.filter(Boolean).length,stars:stars.reduce((total,n) => total + n,0),
+      locked:levels[0] > progress.unlocked};
+  });
+}
 export function levelProfile(level) {
   const fraction = (level - 1) / (levelCount - 1);
-  const boss = level % 10 === 0 && level !== levelCount;
+  const boss = level % chapterSize === 0;
   return {accuracy:Math.min(.99,.45 + .50 * fraction + (boss ? .08 : 0)),
     minMs:Math.round((3500 - 2300 * fraction) * (boss ? .75 : 1)),
     maxMs:Math.round((6000 - 3800 * fraction) * (boss ? .75 : 1)),

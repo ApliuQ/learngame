@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {builtins,difficulties,heroes,pictogram} from '../src/data.js';
-import {Battle,canPlay,earnedStars,levelProfile} from '../src/engine.js';
+import {Battle,campaignChapters,canPlay,earnedStars,levelProfile} from '../src/engine.js';
 import {dayKey,deleteList,exportLists,getBestScores,getProfile,getProgress,getRecords,getSettings,getWrongBook,importLists,parseWords,
   putSettings,recordRewards,recordSolo,saveList,unlockHero,userLists} from '../src/storage.js';
 import {explainQuestion} from '../src/practice.js';
@@ -141,6 +141,17 @@ test('错题优先使用题库解析，其余提供算式或词义',() => {
   assert.equal(explainQuestion({word:{explanation:'教材解析'}}),'教材解析');
   assert.equal(explainQuestion({word:{kind:'math',terms:[50,13],operation:'−',result:37}}),'用加法验算：37 + 13 = 50。');
   assert.equal(explainQuestion({word:{en:'cat',zh:'猫'}}),'词义：cat 表示“猫”。');
+});
+
+test('五章地图汇总各章星级和通关数，最后一关也是首领关',() => {
+  const chapters = campaignChapters({unlocked:12,stars:{1:3,2:2,10:1,11:3}});
+  assert.equal(chapters.length,5);
+  assert.deepEqual(chapters.map(({cleared,stars,locked}) => [cleared,stars,locked]),
+    [[3,6,false],[1,3,false],[0,0,true],[0,0,true],[0,0,true]]);
+  assert.deepEqual(chapters.map(({levels}) => [levels[0],levels.at(-1)]),
+    [[1,10],[11,20],[21,30],[31,40],[41,50]]);
+  assert.ok(levelProfile(50).minMs < levelProfile(49).minMs);
+  assert.ok(levelProfile(50).accuracy > levelProfile(49).accuracy);
 });
 
 test('最佳成绩分题库和玩法，金币、星星、每日奖励和英雄存入档案',() => {
