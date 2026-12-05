@@ -1200,19 +1200,30 @@ async function checkArenaBots(name,cdp) {
       assert.match(await evaluate(() => document.querySelector('.difficulty .selected strong').textContent),new RegExp(difficulty.name));
       await use(launch,method);
       const result = () => document.querySelector('.result-title h2')?.textContent;
+      const press = async key => {
+        const code = 'Key' + key.toUpperCase();
+        await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+        await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+      };
       const step = async () => {
-        for (let tries = 0; tries < 150; tries++) {
+        const deadline = Date.now() + 70000;
+        while (Date.now() < deadline) {
           const title = await evaluate(result);
           if (title) return title;
+          if (id === 'arena' && await evaluate(() => document.querySelector('.side-0 .super:not(:disabled)'))) {
+            await press('w');
+            continue;
+          }
           const option = await evaluate(buttonFor,0,true);
           if (option) {
-            await use('.side-0 .options button:nth-child(' + (option.index + 1) + ')',method);
+            if (method === 'keyboard') await press('asdf'[option.index]);
+            else await use('.side-0 .options button:nth-child(' + (option.index + 1) + ')',method);
             await wait(() => document.querySelector('.result-title') ||
               document.querySelector('.side-0 .feedback')?.textContent === '答对！' &&
               !document.querySelector('.side-0 .options button:not(:disabled)'));
           } else await delay(65);
         }
-        return await evaluate(result);
+        throw new Error('70 秒内未到结算页：' + await evaluate(() => document.querySelector('.battle-content')?.innerText));
       };
       try {assert.equal(await step(),'你赢了');}
       catch (error) {throw new Error(id + ' · ' + difficulty.name + '：' + error.message,{cause:error});}
@@ -1285,6 +1296,8 @@ async function check(name,[width,height,mobile],browser) {
       };
       assert.ok(await perform(0,false,'keyboard'));
       await wait(() => document.querySelector('.side-0 .explanation')?.textContent);
+      if (mode === 'mole' || mode === 'shoot') assert.equal(await evaluate(() =>
+        document.querySelector('.side-0 .target-selected').matches('.incorrect')),true);
       if (mode === 'maze') assert.match(await evaluate(() => document.querySelector('.game-lane .game-progress').textContent),
         /0 \/ 8 路口 · 剩余 2 次机会/);
       const {use} = practiceControls(cdp);
@@ -1314,6 +1327,17 @@ async function check(name,[width,height,mobile],browser) {
       await wait(buttonFor,1,true);
       assert.ok(await perform(1,true,'keyboard'));
       await wait(() => document.querySelector('.side-1 .feedback')?.textContent === '答对！');
+      if (mode === 'mole' || mode === 'shoot') assert.equal(await evaluate(() =>
+        document.querySelector('.side-1 .target-selected').matches('.correct')),true);
+      if (mode === 'balloon') {
+        assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/\+1（答对）/);
+        for (let combo = 2; combo <= 3; combo++) {
+          await wait(buttonFor,0,true);
+          assert.ok(await perform(0,true,'keyboard'));
+          await wait(() => document.querySelector('.side-0 .feedback')?.textContent === '答对！');
+        }
+        assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/4 分 · \+2（连击奖励）/);
+      }
       if (mode === 'jump') {
         assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/答对跳 2 步/);
         assert.equal(await evaluate(() => Array.from(document.querySelector('.game-jump .game-field').children).findIndex(cell => cell.classList.contains('jump-landing'))),3);

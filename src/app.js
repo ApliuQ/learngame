@@ -871,7 +871,8 @@ function gameBoard(match,engine) {
       const {progress,lives,opened} = state;
       detail.textContent = mode === 'snake' ? (progress + 1) + ' / ' + (engine.target + 1) + ' 节' :
         mode === 'defense' ? progress + ' / ' + engine.target + ' 波 · 防御塔 ' + state.towers + ' · 城墙 ' + lives :
-        mode === 'balloon' ? progress + ' 分' + (engine.players[i].combo >= 3 ? ' · 双倍连击' : '') :
+        mode === 'balloon' ? progress + ' 分' + (engine.players[i].feedback?.correct ?
+          engine.players[i].combo >= 3 ? ' · +2（连击奖励）' : ' · +1（答对）' : '') :
         mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' +
           (progress < engine.target && lives ? ' · 答对跳 ' + engine.nextStride(i) + ' 步' : '') :
         mode === 'maze' ? progress + ' / ' + engine.target + ' 路口 · 剩余 ' + lives + ' 次机会' :
@@ -971,6 +972,7 @@ function battle(screen) {
   const engine = mini ? new SideGame(match.items,match.config,match.bot,match.game) : new Battle(match.items,match.config,match.bot);
   const timedDuel = !!engine.duration && match.kind === 'human';
   if (timedDuel) screen.classList.add('timed-duel');
+  if (match.game === 'shoot') screen.classList.add('shoot-duel');
   const scene = mini ? gameBoard(match,engine) : null;
   const {config:rules} = match;
   const {maxHp,timePerQuestion,superCharge} = rules;
@@ -1146,6 +1148,7 @@ function battle(screen) {
         for (const [j,option] of ui.options.entries()) {
           option.classList.toggle('correct',!numeric && !!player.feedback && j === q?.answer);
           option.classList.toggle('incorrect',!numeric && !!player.feedback && j === player.feedback.choice && !player.feedback.correct);
+          if (game === 'mole' || game === 'shoot') option.classList.toggle('target-selected',j === player.feedback?.choice);
         }
       }
       for (const option of ui.options) option.disabled = numeric || disabled || option.hidden;

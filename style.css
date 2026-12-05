@@ -203,6 +203,7 @@ small,.muted { color:var(--muted); }
 .game-rope.rope-highlight span { filter:drop-shadow(0 0 .45rem #ffdf83); scale:1.25; }
 .rope-status { display:block; color:#fde68a; text-align:center; font-size:.9rem; }
 .mole-options button:not(:disabled) { animation:uncover .32s ease-out; }
+.mole-options button.target-selected::after { content:'锤击'; display:block; font-size:.75em; color:inherit; }
 .game-maze .game-field { display:grid; grid-template-columns:repeat(4,1fr); gap:.18rem; max-width:9rem; background:#302b44; padding:.25rem; }
 .game-maze .game-field span { height:.8rem; border-radius:.16rem; background:#4b425b; }
 .game-maze .game-field .visited { background:#47726e; }
@@ -220,6 +221,14 @@ small,.muted { color:var(--muted); }
 .game-fish .game-field .scored { background:#9bf3cb; border:0; clip-path:polygon(0 50%,20% 23%,48% 13%,70% 38%,100% 15%,95% 50%,100% 85%,70% 62%,48% 87%,20% 77%); }
 .shoot-options button::before, .fish-options button::before { content:''; display:block; width:1.35em; height:.9em; margin:0 auto .25em; background:currentColor; }
 .shoot-options button::before { clip-path:polygon(50% 0,60% 34%,100% 61%,100% 76%,59% 65%,64% 100%,36% 100%,41% 65%,0 76%,0 61%,40% 34%); }
+.shoot-options button { position:relative; overflow:hidden; }
+.shoot-options button.target-selected::after { content:''; position:absolute; inset-block-start:.5rem; inset-inline-start:calc(50% - 2px);
+  width:4px; height:1.2rem; background:#ffe58e; border-radius:1rem; pointer-events:none; animation:shot-trail .3s ease-out both; }
+@keyframes shot-trail { from { translate:0 2.5rem; scale:1 1.4; } to { translate:0 -.5rem; opacity:.25; scale:1 .35; } }
+@media (max-width:680px) {
+  .shoot-duel .fighter-header .hero-art { display:none; }
+  .shoot-duel .subject-prompt { min-height:3rem; }
+}
 .fish-options button::before { clip-path:polygon(0 50%,20% 23%,48% 13%,70% 38%,100% 15%,95% 50%,100% 85%,70% 62%,48% 87%,20% 77%); }
 .board-track { display:grid; grid-template:repeat(5,1fr) / repeat(5,1fr); gap:.18rem; max-width:10rem; }
 .board-track span { display:grid; place-items:center; min-height:1.2rem; background:#353b59; border-radius:.2rem; font-size:.7rem; }
@@ -254,6 +263,7 @@ small,.muted { color:var(--muted); }
   .game-marker, .game-rope span { transition:none; }
   .game-dig .game-field .dug, .mole-options button:not(:disabled) { animation:none; }
   .shoot-options button.correct::before, .fish-options button.correct::before { animation:none; }
+  .shoot-options button.target-selected::after { animation:none; height:.35rem; }
 }
 .arena-icon { font-size:1.6rem; }
 .home-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.75rem; margin:1.5rem auto; max-width:44rem; }
