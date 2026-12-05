@@ -264,6 +264,7 @@ test('七年级的补编题库各有至少百题，覆盖本年级核心主题',
     ['music','速度术语','渐慢','ritardando'],
     ['russian','在哪里与去哪里','Анна идёт (в школу).','去学校'],
     ['art','校园艺术节设计','让来到校园的观众从校门找到演出场地','布置导向标识'],
+    ['pe','北京双奥','2008年承办游泳比赛，2022年改造后承办冰壶比赛','国家游泳中心（水立方）'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(7,subject);
