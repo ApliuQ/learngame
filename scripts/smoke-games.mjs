@@ -11,7 +11,8 @@ const classroomOnly = only === 'classroom';
 const learningOnly = only === '24';
 const pizzaOnly = only === 'pizza';
 const atlasOnly = only === 'atlas';
-const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly ? [] : only ? only.split(',') : Object.keys(games);
+const robotOnly = only === 'robot';
+const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -176,9 +177,11 @@ async function checkTwentyFour(name,cdp) {
   assert.match(await wait(() => {
     const status = document.querySelector('.make-panel [role=status]')?.textContent;
     return status?.startsWith('成功！') && status;
-  }),/新纪录/);
+  }),/新纪录.*补给/);
+  await evaluate(() => { window.beforeLearningReload = true; });
   await send('Page.reload',{ignoreCache:true});
-  assert.match(await wait(() => document.querySelector('.make-panel .game-best')?.textContent),/最佳：\d+ 秒/);
+  assert.match(await wait(() => !window.beforeLearningReload &&
+    document.querySelector('.make-panel .game-best')?.textContent),/最佳：\d+ 秒/);
   console.log(name + ' · 24：触控、键盘、撤销、结算、重载存档正常');
 }
 
@@ -210,9 +213,11 @@ async function checkPizza(name,cdp) {
     await space('[data-submit]');
     await space('[data-continue]');
   }
-  assert.match(await wait(() => document.querySelector('[data-replay]') && document.querySelector('.pizza-panel').textContent),/完成全部 5 份订单！.*新纪录/);
+  assert.match(await wait(() => document.querySelector('[data-replay]') && document.querySelector('.pizza-panel').textContent),/完成全部 5 份订单！.*新纪录.*补给/);
+  await evaluate(() => { window.beforeLearningReload = true; });
   await send('Page.reload',{ignoreCache:true});
-  assert.match(await wait(() => document.querySelector('.pizza-panel .game-best')?.textContent),/最佳：\d+ 秒/);
+  assert.match(await wait(() => !window.beforeLearningReload &&
+    document.querySelector('.pizza-panel .game-best')?.textContent),/最佳：\d+ 秒/);
   console.log(name + ' · pizza：扇形触控、键盘、五道订单结算、重载存档正常');
 }
 
@@ -224,6 +229,7 @@ async function checkAtlas(name,cdp) {
   await click('[data-learning="atlas"]');
   await wait(() => document.querySelector('.atlas-map'));
   assert.equal(await evaluate(() => document.querySelectorAll('[data-region]').length),3);
+  await wait(() => document.querySelector('.atlas-illustration')?.naturalWidth > 0);
   const capture = async label => {
     assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
@@ -270,7 +276,47 @@ async function checkAtlas(name,cdp) {
   assert.match(await wait(() => !window.beforeAtlasReload &&
     document.querySelector('[data-subject="math"][aria-label="数学，已点亮"]') &&
     document.querySelector('.atlas-panel')?.textContent),/已建造：瞭望台/);
+  if (!only) {
+    await click('[data-claim-supply]');
+    assert.equal(await evaluate(() => !!document.querySelector('[data-claim-supply]')),false);
+    assert.match(await evaluate(() => document.querySelector('.atlas-panel').textContent),/补给已入库/);
+  }
   console.log(name + ' · atlas：远征两种输入、反馈、点亮信标、建造与重载正常');
+}
+
+async function checkRobot(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?robot-regression#learning?play=robot'});
+  await wait(() => document.querySelector('.robot-grid'));
+  const point = await evaluate(() => {
+    const node = document.querySelector('[data-command="forward"]');
+    node.scrollIntoView({block:'center'});
+    const {x,y,width,height} = node.getBoundingClientRect();
+    return {x:x + width / 2,y:y + height / 2};
+  });
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait(() => document.querySelectorAll('.robot-program li').length === 1);
+  const space = async selector => {
+    await evaluate(selector => document.querySelector(selector).focus(),selector);
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space'});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space'});
+  };
+  for (let i = 0; i < 3; i++) await space('[data-command="forward"]');
+  await space('[data-robot-run]');
+  assert.match(await wait(() => document.querySelector('.robot-panel [role="status"]')?.textContent.startsWith('到达信标！') &&
+    document.querySelector('.robot-panel [role="status"]').textContent),/4 条指令.*新纪录.*补给/);
+  await space('[data-trace-back]');
+  assert.match(await evaluate(() => document.querySelector('.robot-grid').getAttribute('aria-label')),/第 5 列/);
+  await space('[data-trace-next]');
+  assert.match(await evaluate(() => document.querySelector('.robot-grid').getAttribute('aria-label')),/第 6 列/);
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'robot-' + name + '.png'),Buffer.from(data,'base64'));
+  await evaluate(() => { window.beforeRobotReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeRobotReload && document.querySelector('.robot-panel .game-best')?.textContent),/最佳：4 条指令/);
+  console.log(name + ' · robot：触控、键盘、指令回看、结算和重载存档正常');
 }
 
 async function check(name,[width,height,mobile],browser) {
@@ -390,6 +436,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'atlas';
       await checkAtlas(name,cdp);
     }
+    if (!only || robotOnly) {
+      mode = 'robot';
+      await checkRobot(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -413,6 +463,7 @@ try {
   if (!only || learningOnly) console.log('Chrome：24 点覆盖 ' + selected.length + ' 种尺寸');
   if (!only || pizzaOnly) console.log('Chrome：分数披萨覆盖 ' + selected.length + ' 种尺寸');
   if (!only || atlasOnly) console.log('Chrome：星图远征覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || robotOnly) console.log('Chrome：积木机器人覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }

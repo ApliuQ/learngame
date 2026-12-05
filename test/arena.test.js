@@ -177,7 +177,7 @@ test('课堂轮流作答，反馈期间不能重复得分，题量限制不导�
 test('最佳成绩分题库和玩法，金币、星星、每日奖励和英雄存入档案',() => {
   const battle = {saveKey:'12.math',game:'fish',daily:dayKey()};
   const summary = {winner:0,players:[{correct:7,best:5,progress:5}]};
-  assert.deepEqual(recordRewards(battle,summary,3),{coins:20,stars:3,earned:['初次胜利','五连击'],dailyWon:true});
+  assert.deepEqual(recordRewards(battle,summary,3),{coins:20,stars:3,earned:['初次胜利','五连击'],dailyWon:true,supplied:true});
   assert.equal(recordRewards(battle,{...summary,players:[{correct:1,best:1,progress:1}]},1).dailyWon,false);
   assert.equal(getProfile().dailyWins,1);
   assert.equal(getProfile().stars,4);

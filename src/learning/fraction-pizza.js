@@ -40,7 +40,7 @@ function pizzaArt(slices,selected,toggle) {
   return picture;
 }
 
-export function mount(panel,{el,button,picker,getBest,recordBest}) {
+export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
   let level = 'easy', turn, selected, attempts, started, feedback, finished;
   const start = focus => {
     turn = attempts = 0;
@@ -71,7 +71,8 @@ export function mount(panel,{el,button,picker,getBest,recordBest}) {
     const count = pizzaLevels[level].orders.length;
     if (turn === count) {
       const seconds = Math.max(1,Math.ceil((performance.now() - started) / 1000));
-      finished = {seconds,perfect:attempts === count,improved:attempts === count && recordBest(level,seconds)};
+      const perfect = attempts === count;
+      finished = {seconds,perfect,improved:perfect && recordBest(level,seconds),supplied:perfect && sendSupply()};
     }
     draw(finished ? '[data-replay]' : '[data-piece="0"]');
   };
@@ -85,7 +86,8 @@ export function mount(panel,{el,button,picker,getBest,recordBest}) {
     if (finished) {
       panel.append(el('h2',{role:'status'},'完成全部 ' + orders.length + ' 份订单！'),
         el('p',null,'用时 ' + finished.seconds + ' 秒 · 返工 ' + (attempts - orders.length) + ' 次' +
-          (finished.improved ? ' · 新纪录' : finished.perfect ? '' : ' · 无返工才计入最佳成绩')),
+          (finished.improved ? ' · 新纪录' : finished.perfect ? '' : ' · 无返工才计入最佳成绩') +
+          (finished.supplied ? ' · 已给星图远征送出补给' : '')),
         button('再做一轮',() => start('[data-piece="0"]'),{class:'primary','data-replay':''}));
     } else {
       const [a,b,pieces,op,c] = orders[turn];

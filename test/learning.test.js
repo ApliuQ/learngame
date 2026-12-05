@@ -1,10 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TwentyFourRound,solve24,twentyFourLevels} from '../src/learning/twenty-four.js';
-import {getLearningBest,recordLearningBest} from '../src/storage.js';
+import {atlasSupplies,fundAtlas,getLearningBest,recordLearningBest} from '../src/storage.js';
 import {pizzaLevels,requiredSlices} from '../src/learning/fraction-pizza.js';
-import {buildFacility,createAtlas,Expedition,litSubjects,rank,recordExpedition,regions} from '../src/learning/atlas.js';
+import {buildFacility,claimSupplies,createAtlas,Expedition,litSubjects,pendingSupplies,rank,recordExpedition,regions} from '../src/learning/atlas.js';
 import {gradeSubjects,loadCurriculum} from '../src/curriculum.js';
+import {activeOutfit,equipOutfit} from '../src/learning/atlas-outfit.js';
+import {robotLevels,runRobot} from '../src/learning/robot.js';
+
+test('积木机器人按顺序运行，转向不移动，重复前进仍检查每格',() => {
+  const f = 'forward', l = 'left', r = 'right', twice = 'repeat';
+  assert.equal(runRobot(robotLevels.easy,[f,f,f,f]).status,'success');
+  const medium = runRobot(robotLevels.medium,[f,f,r,f,f,l,f,f]);
+  assert.equal(medium.status,'success');
+  assert.deepEqual(medium.steps.slice(2,4),[{x:3,y:1,facing:1},{x:3,y:1,facing:2}]);
+  assert.equal(runRobot(robotLevels.hard,[twice,f,r,twice,l,twice,r,f]).status,'success');
+  assert.equal(runRobot(robotLevels.hard,[twice,twice]).status,'wall');
+  assert.equal(runRobot(robotLevels.easy,[twice]).status,'invalid');
+  assert.equal(runRobot(robotLevels.easy,[f]).status,'short');
+});
 
 test('24 点难度与题库匹配，包括必须经过分数的题',() => {
   for (const [level,{puzzles}] of Object.entries(twentyFourLevels)) {
@@ -93,4 +107,46 @@ test('一次远征使用所选学科的不同题目，结算前不能判胜',asy
   }
   assert.equal(voyage.correct,4);
   assert.equal(voyage.won,true);
+});
+
+test('营地补给每玩法每天一次，领取后不会重复兑换',() => {
+  const before = atlasSupplies(), atlas = {...createAtlas(),claimedSupplies:before};
+  assert.equal(fundAtlas('arena.fish','2026-12-5'),true);
+  assert.equal(fundAtlas('arena.fish','2026-12-5'),false);
+  assert.equal(fundAtlas('learning.pizza','2026-12-5'),true);
+  assert.equal(fundAtlas('arena.fish','2026-12-6'),true);
+  assert.equal(pendingSupplies(atlas,atlasSupplies()),3);
+  const supplied = claimSupplies(atlas,atlasSupplies());
+  assert.equal(supplied.crystals,3);
+  assert.equal(claimSupplies(supplied,atlasSupplies()),supplied);
+});
+
+test('远征行囊按营地解锁，伙伴和棱镜可以拦截不同的错误答案',async () => {
+  const initial = {...createAtlas(),crystals:20};
+  assert.equal(equipOutfit(initial,'instrument','prism',1),initial);
+  assert.equal(equipOutfit(initial,'companion','nonexistent',3),initial);
+  let atlas = equipOutfit(initial,'companion','firefly',1);
+  atlas = equipOutfit(atlas,'instrument','prism',2);
+  assert.equal(atlas.crystals,9);
+  atlas = equipOutfit(atlas,'companion','',2);
+  assert.equal(activeOutfit(atlas,'companion'),'');
+  atlas = equipOutfit(atlas,'companion','firefly',2);
+  assert.equal(atlas.crystals,9);
+  const {items} = await loadCurriculum(1,'math');
+  const voyage = new Expedition(items,'scout',() => .6,atlas);
+  const {answer,options} = voyage.round.question;
+  const wrong = options.findIndex((_,i) => i !== answer);
+  assert.equal(voyage.answer(wrong),true);
+  assert.equal(voyage.round.feedback,null);
+  assert.equal(voyage.usePrism(),true);
+  assert.equal(voyage.blocked.size,2);
+  assert.equal(voyage.usePrism(),false);
+  assert.equal(voyage.answer(wrong),false);
+  assert.equal(voyage.answer(answer),true);
+  assert.equal(voyage.correct,1);
+  voyage.advance();
+  assert.equal(voyage.blocked.size,0);
+  const nextWrong = voyage.round.question.options.findIndex((_,i) => i !== voyage.round.question.answer);
+  assert.equal(voyage.answer(nextWrong),true);
+  assert.equal(voyage.round.feedback.correct,false);
 });

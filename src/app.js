@@ -1,6 +1,6 @@
 import {academies, difficulties, grades, heroes, modeLabels, pictogram, rewardHeroes} from './data.js';
 import {Battle, ClassroomRound, campaignChapters, canPlay, chapterSize, earnedStars, levelCount, levelProfile} from './engine.js';
-import {allLists, badges, dayKey, deleteList, exportLists, getBestScores, getLearningBest, getProfile, getProgress, getRecords, getSettings, getWrongBook,
+import {allLists, badges, dayKey, deleteList, exportLists, fundAtlas, getBestScores, getLearningBest, getProfile, getProgress, getRecords, getSettings, getWrongBook,
   importLists, parseWords, putSettings, recordLearningBest, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, explainQuestion, mathFormats, practiceSummary, questionKey, usesNumbers} from './practice.js';
@@ -17,6 +17,7 @@ const learningGames = {
   '24':{name:'24 点',rule:'用四张数字牌算出 24',style:'make-panel',load:() => import('./learning/twenty-four.js')},
   pizza:{name:'分数披萨',rule:'按分数给披萨加配料',style:'pizza-panel',load:() => import('./learning/fraction-pizza.js')},
   atlas:{name:'星图远征',rule:'点亮信标，修复学习世界',style:'atlas-panel',load:() => import('./learning/atlas.js')},
+  robot:{name:'积木机器人',rule:'编排指令，引导机器人到达信标',style:'robot-panel',load:() => import('./learning/robot.js')},
 };
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];
@@ -323,7 +324,7 @@ function learning(screen) {
   const token = revision;
   load().then(({mount}) => {
     if (token !== revision) return;
-    dispose = mount(panel,{el,button,picker,getBest:level => getLearningBest(id,level),
+    dispose = mount(panel,{el,button,picker,sendSupply:() => fundAtlas('learning.' + id),getBest:level => getLearningBest(id,level),
       recordBest:(level,score) => recordLearningBest(id,level,score)});
   }).catch(() => {
     if (token === revision) panel.replaceChildren('无法加载' + name + '。',button('重试',paint));
@@ -1146,7 +1147,7 @@ function result(screen) {
   screen.append(header(match.name + ' · ' + games[game].name + '结果'),el('div',{class:'result-title'},el('p',{class:'eyebrow'},'BATTLE RESULT'),el('h2',null,title),
     campaign ? el('p',{class:'stars'},'★'.repeat(stars) + '☆'.repeat(3 - stars)) : null,
     el('p',{class:'game-best'},'获得 ⭐ ' + rewards.stars + ' 星 · 🪙 ' + rewards.coins + ' 金币',
-      rewards.dailyWon ? ' · 每日挑战完成' : ''),
+      rewards.dailyWon ? ' · 每日挑战完成' : '',rewards.supplied ? ' · 已给星图远征送出补给' : ''),
     rewards.earned.length ? el('p',{class:'game-best'},'🏅 新徽章：' + rewards.earned.join('、')) : null,
     el('p',{class:'muted'},'用时 ' + Math.floor(summary.elapsed / 60000) + ' 分 ' + Math.floor(summary.elapsed / 1000 % 60) + ' 秒'),
     match.kind === 'bot' && !match.daily ? el('p',null,match.bot.name + ' · ' + recordLine(getRecords(match.saveKey)[match.bot.id])) : null),
