@@ -76,6 +76,8 @@ small,.muted { color:var(--muted); }
 .atlas-outfit-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:.65rem; }
 .atlas-outfit-grid article { display:grid; align-content:start; gap:.4rem; padding:.6rem; background:#242d50; border-radius:.5rem; }
 .atlas-section { border-top:1px solid var(--edge); margin-top:1rem; padding-top:1rem; }
+.atlas-section summary { cursor:pointer; font-weight:800; }
+[data-atlas-guide] { padding:.6rem; border-radius:.5rem; background:#273553; color:#fff0b6; }
 .atlas-section .field { max-width:24rem; margin:.6rem 0; }
 .atlas-beacons { display:flex; gap:.35rem; flex-wrap:wrap; margin:.6rem 0; }
 .atlas-question { margin:.6rem 0; font-size:clamp(1.2rem,4vw,2rem); }

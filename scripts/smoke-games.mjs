@@ -351,6 +351,8 @@ async function checkAtlas(name,cdp) {
   await click('[data-learning="atlas"]');
   await wait(() => document.querySelector('.atlas-map'));
   assert.equal(await evaluate(() => document.querySelectorAll('[data-region]').length),3);
+  assert.ok(await evaluate(() => !document.querySelector('.atlas-story').open &&
+    !document.querySelector('.atlas-mission').open && document.querySelector('[data-atlas-guide]').textContent.includes('选一门学科')));
   await wait(() => document.querySelector('.atlas-illustration')?.naturalWidth > 0);
   const capture = async label => {
     assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 &&
@@ -359,6 +361,7 @@ async function checkAtlas(name,cdp) {
     await writeFile(resolve(output,'atlas-' + label + '-' + name + '.png'),Buffer.from(data,'base64'));
   };
   await capture('map');
+  await capturePracticePage(cdp,'atlas-first-voyage',name);
   await click('[data-subject="math"]');
   await click('[data-launch]');
   const answerAtlas = async (turn,wrong = false,preferred = false) => {
@@ -424,7 +427,9 @@ async function checkAtlas(name,cdp) {
     await click('[data-advance]');
   }
   assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'信标已点亮！');
+  assert.match(await evaluate(() => document.querySelector('[data-atlas-guide]').textContent),/营地查看补给.*第一位守卫/);
   await click('[data-map]');
+  assert.ok(await evaluate(() => document.querySelector('.atlas-story').open && !document.querySelector('.atlas-mission').open));
   await click('[data-camp]');
   assert.equal(await evaluate(() => document.querySelector('[data-chapter="1"]').disabled),true);
   await click('[data-chapter="0"]');
@@ -439,7 +444,9 @@ async function checkAtlas(name,cdp) {
     await click('[data-advance]');
   }
   assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'守卫已击退！');
+  assert.match(await evaluate(() => document.querySelector('[data-atlas-guide]').textContent),/每日航海委托/);
   await click('[data-map]');
+  assert.ok(await evaluate(() => document.querySelector('.atlas-mission').open));
   assert.equal(await evaluate(() => document.querySelector('[data-chapter="1"]').disabled),false);
   await click('[data-mission]');
   for (const [id,count] of [['explore',6],['summit',8]]) {
