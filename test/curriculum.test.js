@@ -607,6 +607,19 @@ test('高三语文和思想政治各有至少百题，涵盖文学阅读与逻�
   }
 });
 
+test('高三生物和通用技术各有至少百题，涵盖食品发酵和电子控制',async () => {
+  for (const [subject,topic,prompt,answer] of [
+    ['biology','传统发酵食品','选与生物学情境相符的选项：使面团内出现气泡而膨松的微生物','面包酵母'],
+    ['tech','开关与逻辑','选与控制情境相符的选项：两个开关都闭合才亮的串联指示灯','与逻辑'],
+  ]) {
+    const {items,units} = await loadCurriculum(12,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
