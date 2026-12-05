@@ -143,6 +143,8 @@ export const getWrongBook = arena => read(arenaKey('wrongbook',arena),[]);
 export const getRecords = arena => read(arenaKey('records',arena),{});
 export const getBestScores = arena => read(arenaKey('best',arena),{});
 export const getLearningBest = (game,level) => read('learning.' + game + '.' + level,null);
+export const getAtlas = fallback => read('learning.atlas',fallback);
+export const putAtlas = atlas => write('learning.atlas',atlas);
 export function recordLearningBest(game,level,seconds) {
   const previous = getLearningBest(game,level);
   if (!Number.isFinite(seconds) || seconds <= 0 || (previous !== null && seconds >= previous)) return false;

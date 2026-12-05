@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {TwentyFourRound,solve24,twentyFourLevels} from '../src/learning/twenty-four.js';
 import {getLearningBest,recordLearningBest} from '../src/storage.js';
 import {pizzaLevels,requiredSlices} from '../src/learning/fraction-pizza.js';
+import {buildFacility,createAtlas,Expedition,litSubjects,rank,recordExpedition,regions} from '../src/learning/atlas.js';
+import {gradeSubjects,loadCurriculum} from '../src/curriculum.js';
 
 test('24 点难度与题库匹配，包括必须经过分数的题',() => {
   for (const [level,{puzzles}] of Object.entries(twentyFourLevels)) {
@@ -49,4 +51,46 @@ test('分数披萨三档订单按等分、等值转换和同分母加减计算',
     const count = requiredSlices(order);
     assert.ok(Number.isInteger(count) && count > 0 && count < order[2]);
   }
+});
+
+test('星图覆盖全部年级，只有达标远征可点亮信标并解锁跨学科建设',() => {
+  assert.deepEqual(regions.flatMap(region => region.grades),Object.keys(gradeSubjects).map(Number));
+  const initial = createAtlas();
+  const expedition = {grade:2,subject:'math',difficulty:'scout',day:'2026-12-5',previousDay:'2026-12-4'};
+  assert.equal(recordExpedition(initial,{...expedition,correct:2}),initial);
+  assert.equal(recordExpedition(initial,{...expedition,subject:'physics',correct:4}),initial);
+  let atlas = recordExpedition(initial,{...expedition,correct:4});
+  assert.equal(atlas.crystals,6);
+  assert.equal(litSubjects(atlas,2),1);
+  atlas = buildFacility(atlas,2);
+  assert.equal(atlas.camps[2],1);
+  atlas = recordExpedition(atlas,{...expedition,difficulty:'summit',correct:8});
+  assert.equal(rank(atlas),2);
+  assert.equal(buildFacility(atlas,2),atlas);
+  atlas = recordExpedition(atlas,{...expedition,subject:'chinese',correct:3,day:'2026-12-6',previousDay:'2026-12-5'});
+  assert.equal(atlas.daily.streak,2);
+  atlas = buildFacility(atlas,2);
+  assert.equal(atlas.camps[2],2);
+  assert.equal(litSubjects(atlas,1),0);
+  atlas = recordExpedition(atlas,{...expedition,correct:4,day:'2026-12-8',previousDay:'2026-12-7'});
+  assert.equal(atlas.daily.streak,1);
+  assert.equal(atlas.beacons['2.math'].difficulty,3);
+});
+
+test('一次远征使用所选学科的不同题目，结算前不能判胜',async () => {
+  const {items} = await loadCurriculum(1,'math');
+  const voyage = new Expedition(items,'scout',() => .6);
+  const seen = new Set();
+  for (let turn = 0; turn < 4; turn++) {
+    assert.equal(voyage.won,false);
+    const {word,answer} = voyage.round.question;
+    assert.ok(items.includes(word));
+    assert.equal(seen.has(word),false);
+    seen.add(word);
+    voyage.round.answer(answer);
+    assert.equal(voyage.round.answer(answer),undefined);
+    voyage.round.advance();
+  }
+  assert.equal(voyage.correct,4);
+  assert.equal(voyage.won,true);
 });

@@ -10,7 +10,8 @@ const only = process.env.SMOKE_GAME;
 const classroomOnly = only === 'classroom';
 const learningOnly = only === '24';
 const pizzaOnly = only === 'pizza';
-const modes = classroomOnly || learningOnly || pizzaOnly ? [] : only ? only.split(',') : Object.keys(games);
+const atlasOnly = only === 'atlas';
+const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -34,12 +35,18 @@ async function connect(url) {
     const request = pending.get(id);
     if (!request) return;
     pending.delete(id);
+    clearTimeout(request.timer);
     if (error) request.reject(new Error(error.message));
     else request.resolve(result);
   });
   const send = (method,params = {}) => new Promise((resolve,reject) => {
-    pending.set(++sequence,{resolve,reject});
-    socket.send(JSON.stringify({id:sequence,method,params}));
+    const id = ++sequence;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('Chrome 命令超时：' + method));
+    },15000);
+    pending.set(id,{resolve,reject,timer});
+    socket.send(JSON.stringify({id,method,params}));
   });
   const evaluate = async (fn,...args) => {
     const expression = '(' + fn + ')(...' + JSON.stringify(args) + ')';
@@ -50,7 +57,7 @@ async function connect(url) {
   async function wait(fn,...args) {
     for (let i = 0; i < 140; i++) {
       const result = await evaluate(fn,...args).catch(error => {
-        if (!error.message.includes('context')) throw error;
+        if (!/context|Inspected target navigated/.test(error.message)) throw error;
       });
       if (result) return result;
       await delay(65);
@@ -209,6 +216,63 @@ async function checkPizza(name,cdp) {
   console.log(name + ' · pizza：扇形触控、键盘、五道订单结算、重载存档正常');
 }
 
+async function checkAtlas(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const click = selector => evaluate(selector => document.querySelector(selector).click(),selector);
+  await send('Page.navigate',{url:origin + '/?atlas-regression#home'});
+  await wait(() => document.querySelector('[data-learning="atlas"]'));
+  await click('[data-learning="atlas"]');
+  await wait(() => document.querySelector('.atlas-map'));
+  assert.equal(await evaluate(() => document.querySelectorAll('[data-region]').length),3);
+  const capture = async label => {
+    assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+    await writeFile(resolve(output,'atlas-' + label + '-' + name + '.png'),Buffer.from(data,'base64'));
+  };
+  await capture('map');
+  await click('[data-subject="math"]');
+  await click('[data-launch]');
+  for (let turn = 0; turn < 4; turn++) {
+    await wait(() => document.querySelector('[data-answer]'));
+    const answer = await evaluate(() => {
+      const prompt = document.querySelector('.atlas-question').textContent;
+      const arithmetic = prompt.match(/(\d+)\s*([+−])\s*(\d+)/);
+      const increase = prompt.match(/比 (\d+) 大 (\d+)/);
+      if (!arithmetic && !increase) throw new Error('无法解答一年级数学题：' + prompt);
+      const result = arithmetic ? +arithmetic[1] + (arithmetic[2] === '+' ? 1 : -1) * arithmetic[3] :
+        +increase[1] + +increase[2];
+      return [...document.querySelectorAll('[data-answer]')].findIndex(button => +button.textContent.split(' · ')[1] === result);
+    });
+    assert.ok(answer >= 0);
+    if (turn % 2) {
+      const key = 'asdf'[answer], code = 'Key' + key.toUpperCase();
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+    } else {
+      const point = await evaluate(i => {
+        const node = document.querySelector('[data-answer="' + i + '"]');
+        node.scrollIntoView({block:'center'});
+        const rect = node.getBoundingClientRect();
+        return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+      },answer);
+      await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+      await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }
+    assert.match(await wait(() => document.querySelector('.atlas-feedback')?.textContent),/^正确！/);
+    if (!turn) await capture('feedback');
+    await click('[data-advance]');
+  }
+  assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'信标已点亮！');
+  await click('[data-map]');
+  await click('[data-camp]');
+  await evaluate(() => { window.beforeAtlasReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeAtlasReload &&
+    document.querySelector('[data-subject="math"][aria-label="数学，已点亮"]') &&
+    document.querySelector('.atlas-panel')?.textContent),/已建造：瞭望台/);
+  console.log(name + ' · atlas：远征两种输入、反馈、点亮信标、建造与重载正常');
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -322,6 +386,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'pizza';
       await checkPizza(name,cdp);
     }
+    if (!only || atlasOnly) {
+      mode = 'atlas';
+      await checkAtlas(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -344,6 +412,7 @@ try {
   if (!only || classroomOnly) console.log('Chrome：课堂模式覆盖 ' + selected.length + ' 种尺寸');
   if (!only || learningOnly) console.log('Chrome：24 点覆盖 ' + selected.length + ' 种尺寸');
   if (!only || pizzaOnly) console.log('Chrome：分数披萨覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || atlasOnly) console.log('Chrome：星图远征覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }

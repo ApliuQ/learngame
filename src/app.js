@@ -16,6 +16,7 @@ const screens = {home,setup,lists,levels,battle,result,classroom,learning};
 const learningGames = {
   '24':{name:'24 点',rule:'用四张数字牌算出 24',style:'make-panel',load:() => import('./learning/twenty-four.js')},
   pizza:{name:'分数披萨',rule:'按分数给披萨加配料',style:'pizza-panel',load:() => import('./learning/fraction-pizza.js')},
+  atlas:{name:'星图远征',rule:'点亮信标，修复学习世界',style:'atlas-panel',load:() => import('./learning/atlas.js')},
 };
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];
