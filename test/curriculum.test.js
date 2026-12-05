@@ -319,6 +319,15 @@ test('九年级道德与法治有至少百题，涵盖发展理念与国际合�
     '选材料最直接体现的新发展理念：园区改用循环水系统，减少用水和排污')?.answer,'绿色');
 });
 
+test('九年级历史有至少百题，覆盖多个时期的世界历史',async () => {
+  const {items,units} = await loadCurriculum(9,'history');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('古代文明'));
+  assert.equal(items.find(item => item.topic === '两次世界大战与国际秩序' && item.prompt ===
+    '选与这一战后安排或国际行动相符的名称：1945年成立，以维护国际和平与安全为主要宗旨之一')?.answer,'联合国');
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
