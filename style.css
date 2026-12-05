@@ -297,6 +297,8 @@ dialog::backdrop { background:#070923b8; }
 .level-current { border:2px solid var(--gold); }
 .level-next { color:var(--gold); }
 .classroom-content { display:grid; justify-items:start; gap:1rem; font-size:clamp(1.1rem,2.6vw,2rem); }
+.classroom-content > .learning-session { width:100%; }
+.classroom-content > .learning-session-body:not([hidden]) { display:grid; justify-items:start; gap:1rem; width:100%; min-width:0; }
 .classroom-content h2,.classroom-content p { margin:0; }
 .classroom-settings,.classroom-scores { display:flex; flex-wrap:wrap; align-items:end; gap:.8rem; width:100%; }
 .classroom-settings select { width:100%; max-width:100%; }

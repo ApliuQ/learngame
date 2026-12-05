@@ -344,26 +344,36 @@ function classroom(screen) {
     return;
   }
   const token = revision;
-  loadCurriculum(grade,subject).then(bank => {
+  Promise.all([loadCurriculum(grade,subject),import('./learning/session.js')]).then(([bank,{learningSession}]) => {
     if (token !== revision) return;
-    let teams = 2, count = 12, selectedUnit = bank.units.includes(unit) ? unit : '', round;
+    let teams = 2, count = 12, selectedUnit = bank.units.includes(unit) ? unit : '', round, body;
     const teamName = i => ['一','二','三','四'][i] + '队';
     const eligible = () => selectedUnit ? bank.items.filter(item => item.topic === selectedUnit) : bank.items;
-    const start = () => {
+    const restart = () => {
       round = new ClassroomRound(eligible(),teams,count);
       drawRound();
+    };
+    const start = () => {
+      if (!eligible().length) return;
+      body = learningSession(area,{el,button},restart);
+      restart();
     };
     function setup() {
       round = null;
       const available = el('p',{class:'muted',role:'status'});
-      const update = () => {available.textContent = '本局实际使用 ' + Math.min(count,eligible().length) + ' 题（不重复）。';};
+      const launch = button('开始课堂答题',start,{class:'primary','data-classroom-start':''});
+      const update = () => {
+        const size = Math.min(count,eligible().length);
+        launch.disabled = !size;
+        available.textContent = size ? '本局实际使用 ' + size + ' 题（不重复）。' : '这个单元没有题目，请选择其他单元。';
+      };
       area.replaceChildren(el('h2',null,'教师设置'),
         el('p',null,'按队轮流作答；答对得 1 分。可用触控或按 A、S、D、F 选答案。'),
         el('div',{class:'classroom-settings'},
           picker('分组',[[2,'2 队'],[3,'3 队'],[4,'4 队']],teams,value => {teams = Number(value);}),
           picker('单元',[['','全部单元'],...bank.units.map(topic => [topic,topic])],selectedUnit,value => {selectedUnit = value; update();}),
           picker('题量',[[4,'4 题'],[8,'8 题'],[12,'12 题'],[20,'20 题'],[30,'30 题']],count,value => {count = Number(value); update();})),
-        available,button('开始课堂答题',start,{class:'primary'}));
+        available,launch);
       update();
     }
     function drawRound() {
@@ -375,7 +385,10 @@ function classroom(screen) {
         const best = Math.max(...scores);
         const winners = scores.flatMap((score,i) => score === best ? [teamName(i)] : []);
         area.replaceChildren(active,scoresNode,el('p',null,winners.join('、') + (winners.length === 1 ? '获胜' : '并列')),
-          button('再来一局',start,{class:'primary'}),button('更改课堂设置',setup));
+          button('再来一局',start,{class:'primary','data-classroom-replay':''}),button('更改课堂设置',() => {
+            setup();
+            area.querySelector('select').focus();
+          },{'data-classroom-settings':''}));
         active.focus();
         return;
       }
@@ -384,14 +397,14 @@ function classroom(screen) {
         () => answer(i),{disabled:!!feedback,class:feedback && i === question.answer ? 'correct' :
           feedback?.choice === i ? 'incorrect' : null}));
       const next = feedback ? button(turn + 1 === limit ? '查看成绩' : '下一队',() => {round.advance(); drawRound();},{class:'primary'}) : null;
-      area.replaceChildren(active,scoresNode,el('p',{class:'classroom-prompt'},question.prompt),
+      body.replaceChildren(active,scoresNode,el('p',{class:'classroom-prompt'},question.prompt),
         el('div',{class:'options classroom-options'},answers));
-      if (feedback) area.append(el('p',{class:'classroom-feedback',role:'status'},
+      if (feedback) body.append(el('p',{class:'classroom-feedback',role:'status'},
         feedback.correct ? '答对！' : '正确答案：' + question.options[question.answer],el('small',null,explainQuestion(question))),next);
       (next ?? active).focus();
     }
     function answer(index) {
-      if (round?.answer(index)) drawRound();
+      if (!body?.hidden && round?.answer(index)) drawRound();
     }
     const keydown = event => {
       if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('select,input,textarea')) return;
@@ -564,6 +577,10 @@ async function begin(list, kind, bot, hero2, name2, level, daily) {
     return;
   }
   if (token !== revision) return;
+  if (bank && new Set(bank.items.map(questionKey)).size < 4) {
+    toast('当前单元不足 4 道不同题目，请选择其他单元或全部单元');
+    return;
+  }
   activeMatch = createMatch(list,kind,bot,hero2,name2,level,bank,daily,legacyItems);
   go('battle');
 }
@@ -889,6 +906,19 @@ function battle(screen) {
     else if (key === 'Enter' && input.value) playEvent(engine.answer(side,Number(input.value),performance.now()));
     return true;
   }
+  function drawPause(confirm = false) {
+    const primary = confirm ? button('确认重开',() => go('battle'),{class:'primary','data-battle-confirm':''}) :
+      button('继续',pause,{class:'primary','data-battle-resume':''});
+    overlay.replaceChildren(el('section',{class:'panel pause',role:'dialog','aria-modal':'true',
+      'aria-label':confirm ? '确认重开' : '对战暂停'},
+    el('p',{class:'eyebrow'},'BATTLE PAUSED'),el('h2',null,confirm ? '确认重开本局？' : '对战暂停'),
+    confirm ? el('p',null,'本局进度会清除，已保存的成绩不受影响。') : null,
+    el('div',{class:'actions center'},primary,
+      confirm ? button('取消',() => drawPause(),{'data-battle-cancel':''}) :
+        button('重新开始',() => drawPause(true),{'data-battle-restart':''}),
+      confirm ? null : button('退出',exit))));
+    (confirm ? overlay.querySelector('[data-battle-cancel]') : primary).focus();
+  }
   function pause() {
     const now = performance.now();
     if (overlay.dataset.pause === 'true') {
@@ -909,12 +939,7 @@ function battle(screen) {
       overlay.dataset.at = now;
       overlay.hidden = false;
       bar.inert = fight.inert = true;
-      const resume = button('继续',pause,{class:'primary'});
-      overlay.replaceChildren(el('section',{class:'panel pause',role:'dialog','aria-modal':'true','aria-label':'对战暂停'},
-        el('p',{class:'eyebrow'},'BATTLE PAUSED'),el('h2',null,'对战暂停'),
-        el('div',{class:'actions center'},resume,
-          button('重新开始',() => go('battle')),button('退出',exit))));
-      resume.focus();
+      drawPause();
       stopMusic();
       stopSpeech();
     }
@@ -1101,7 +1126,8 @@ function battle(screen) {
     const key = event.key.toLowerCase();
     if (key === ' ' || key === 'escape') {
       event.preventDefault();
-      pause();
+      if (overlay.querySelector('[data-battle-confirm]')) drawPause();
+      else pause();
       return;
     }
     if (/^\d$/.test(key) || ['Enter','Backspace','Delete'].includes(event.key)) {
@@ -1118,13 +1144,18 @@ function battle(screen) {
     else if (key === 'w') playEvent(engine.super(0,now));
     else if (key === 'p' && !match.bot) playEvent(engine.super(1,now));
   };
+  const pauseWhenHidden = () => {
+    if (document.hidden && overlay.dataset.pause !== 'true') pause();
+  };
   window.addEventListener('keydown',keydown);
+  document.addEventListener('visibilitychange',pauseWhenHidden);
   frame = requestAnimationFrame(tick);
   dispose = () => {
     active = false;
     cancelAnimationFrame(frame);
     clearTimeout(koTimer);
     window.removeEventListener('keydown',keydown);
+    document.removeEventListener('visibilitychange',pauseWhenHidden);
     stopMusic();
   };
 }
