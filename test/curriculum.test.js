@@ -461,6 +461,20 @@ test('高一通用技术有至少百题，涵盖技术与设计必修两册',asy
     '选与所述控制环节对应的元件或信号：浇水后再次测得湿度并将结果送回控制器')?.answer,'反馈信号');
 });
 
+test('高一美术和艺术各有至少百题，区分作品鉴赏与综合艺术',async () => {
+  const samples = [
+    ['art','中国古代绘画','长卷中可见汴河、虹桥和城中街市','《清明上河图》'],
+    ['arts','艺术与科学的融合','两张略有差异的图像被分别送到双眼，观者形成深度感','双眼视差'],
+  ];
+  for (const [subject,topic,clue,answer] of samples) {
+    const {items,units} = await loadCurriculum(10,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt.endsWith('：' + clue))?.answer,answer);
+  }
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
