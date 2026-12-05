@@ -1,3 +1,5 @@
+import {learningSession,practiceClock} from './session.js';
+
 const symbols = ['+','−','×','÷'];
 export const twentyFourLevels = {
   easy:{name:'入门 · 可用加减乘',puzzles:[[1,1,1,8],[1,2,3,9],[1,3,6,6],[1,5,9,9],[2,2,5,9],[2,4,4,4],[2,6,7,9],[3,4,4,8],[3,6,9,9],[4,6,6,6],[6,6,6,8]]},
@@ -68,8 +70,11 @@ export class TwentyFourRound {
   }
 }
 
-export function mount(screen,{el,button,picker,getBest,recordBest,sendSupply}) {
-  let level = 'easy', index = -1, round, started, left = null, operation = null;
+export function mount(container,ui) {
+  const {el,button,picker,getBest,recordBest,sendSupply} = ui;
+  const clock = practiceClock();
+  const screen = learningSession(container,ui,() => next(true,0),clock.pause);
+  let level = 'easy', index = -1, round, left = null, operation = null;
   let hint = '', seenHint = false, message = '', result;
   const next = (same = false,focus) => {
     const puzzles = twentyFourLevels[level].puzzles;
@@ -79,7 +84,7 @@ export function mount(screen,{el,button,picker,getBest,recordBest,sendSupply}) {
     hint = message = '';
     if (!same) seenHint = false;
     result = null;
-    started = performance.now();
+    clock.reset();
     draw(focus);
   };
   const play = choice => {
@@ -95,7 +100,7 @@ export function mount(screen,{el,button,picker,getBest,recordBest,sendSupply}) {
       else {
         left = operation = null;
         if (round.solved) {
-          const seconds = Math.max(1,Math.ceil((performance.now() - started) / 1000));
+          const seconds = clock.seconds();
           result = {seconds,improved:!seenHint && recordBest(level,seconds),supplied:!seenHint && sendSupply()};
         } else if (round.cards.length === 1) message = '还没有得到 24，可撤销一步再试。';
       }
@@ -138,7 +143,6 @@ export function mount(screen,{el,button,picker,getBest,recordBest,sendSupply}) {
       hint ? el('p',{class:'muted'},hint) : el('p',{class:'muted'},'键盘：1–4 选牌、+ − * / 运算、Backspace 撤销。'),
       el('div',{class:'actions'},
         button('撤销',undo,{disabled:!round.history.length || !!result,'data-undo':''}),
-        button('重做本题',() => next(true,0)),
         button('查看示例解法',() => {
           seenHint = true;
           hint = '示例：' + solve24(twentyFourLevels[level].puzzles[index],level) + ' = 24。';
@@ -153,7 +157,7 @@ export function mount(screen,{el,button,picker,getBest,recordBest,sendSupply}) {
     else if (focus) [...screen.querySelectorAll('[data-op]')].find(node => node.dataset.op === focus)?.focus();
   }
   function keydown(event) {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.target.matches?.('select,input,textarea')) return;
+    if (screen.hidden || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.target.matches?.('select,input,textarea')) return;
     const symbol = symbols.includes(event.key) ? event.key : ({'-':'−','*':'×','/':'÷'})[event.key];
     if (/^[1-4]$/.test(event.key)) {event.preventDefault(); play(Number(event.key) - 1);}
     else if (symbol) {event.preventDefault(); select(symbol);}

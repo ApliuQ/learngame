@@ -1,3 +1,5 @@
+import {learningSession,practiceClock} from './session.js';
+
 export const pizzaLevels = {
   easy:{name:'入门 · 认识分数',orders:[[1,2,2],[2,3,3],[3,4,4],[3,5,5],[5,6,6]]},
   medium:{name:'进阶 · 等值分数',orders:[[1,2,6],[2,3,9],[3,4,8],[2,5,10],[5,6,12]]},
@@ -40,11 +42,14 @@ function pizzaArt(slices,selected,toggle) {
   return picture;
 }
 
-export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
-  let level = 'easy', turn, selected, attempts, started, feedback, finished;
+export function mount(container,ui) {
+  const {el,button,picker,getBest,recordBest,sendSupply} = ui;
+  const clock = practiceClock();
+  const panel = learningSession(container,ui,() => start('[data-piece="0"]'),clock.pause);
+  let level = 'easy', turn, selected, attempts, feedback, finished;
   const start = focus => {
     turn = attempts = 0;
-    started = performance.now();
+    clock.reset();
     selected = new Set();
     feedback = finished = null;
     draw(focus);
@@ -70,7 +75,7 @@ export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
     feedback = null;
     const count = pizzaLevels[level].orders.length;
     if (turn === count) {
-      const seconds = Math.max(1,Math.ceil((performance.now() - started) / 1000));
+      const seconds = clock.seconds();
       const perfect = attempts === count;
       finished = {seconds,perfect,improved:perfect && recordBest(level,seconds),supplied:perfect && sendSupply()};
     }

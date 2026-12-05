@@ -1,4 +1,4 @@
-export function learningSession(container,{el,button},restart) {
+export function learningSession(container,{el,button},restart,onPause) {
   const body = el('div',{class:'learning-session-body'});
   const notice = el('p',{role:'status'});
   const actions = el('div',{class:'actions'});
@@ -8,6 +8,7 @@ export function learningSession(container,{el,button},restart) {
 
   function render(mode,focus) {
     body.hidden = mode !== 'play';
+    onPause?.(body.hidden);
     notice.textContent = mode === 'pause' ? '已暂停，本轮进度仍在。' :
       mode === 'confirm' ? '重开会清除本轮进度，不影响已保存的最佳成绩。' : '';
     const main = mode === 'play' ? button('暂停',() => render('pause',true),{'data-session-pause':''}) :
@@ -20,4 +21,16 @@ export function learningSession(container,{el,button},restart) {
   }
   render('play',false);
   return body;
+}
+
+export function practiceClock(now = () => performance.now()) {
+  let elapsed = 0, since = now();
+  return {
+    reset() {elapsed = 0; since = now();},
+    pause(paused) {
+      if (paused && since !== null) {elapsed += now() - since; since = null;}
+      if (!paused && since === null) since = now();
+    },
+    seconds() {return Math.max(1,Math.ceil((elapsed + (since === null ? 0 : now() - since)) / 1000));},
+  };
 }

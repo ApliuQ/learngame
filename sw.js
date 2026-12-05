@@ -1,4 +1,4 @@
-const cacheName = 'word-arena-offline-v20';
+const cacheName = 'word-arena-offline-v21';
 const scope = new URL(self.registration.scope);
 const assets = ['./', './index.html', './style.css', './icon.svg', './manifest.webmanifest',
   './src/app.js', './src/data.js', './src/engine.js', './src/storage.js', './src/audio.js', './src/practice.js',

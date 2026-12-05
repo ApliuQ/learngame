@@ -4,6 +4,7 @@ import {explainQuestion} from '../practice.js';
 import {atlasSupplies,dayKey,getAtlas,putAtlas} from '../storage.js';
 import {companions,equipOutfit,ExpeditionKit,instruments,outfitPanel} from './atlas-outfit.js';
 import {chapterCount,chapterOpen,chapters,claimMission,clearChapter,GuardianBattle,logMission,missionFor} from './atlas-campaign.js';
+import {learningSession} from './session.js';
 
 export const regions = [
   {name:'萤火原野',story:'一场风暴吹散了灯塔的星图。点亮学科信标，给失航的种子舰指路。',grades:[1,2,3,4,5,6],color:'#99d9a4'},
@@ -97,13 +98,16 @@ export class Expedition {
   get won() { return this.finished && (this.guardian ? this.guardian.hp === 0 : this.correct >= this.config.target); }
 }
 
-export function mount(panel,{el,button,picker}) {
+export function mount(container,ui) {
+  const {el,button,picker} = ui;
+  let panel = container;
   let atlas = getAtlas(createAtlas()), region = 0, grade = 1, subject = gradeSubjects[1][0];
   let difficulty = 'scout', voyage, active = true, message = '', chapter = null;
   const save = next => { atlas = next; putAtlas(next); };
   const focus = selector => panel.querySelector(selector)?.focus();
-  const reset = () => {voyage = null; message = ''; map('[data-launch]');};
+  const reset = () => {panel = container; voyage = null; message = ''; map('[data-launch]');};
   const start = async (selected = null) => {
+    panel = container;
     chapter = selected;
     voyage = null;
     const departure = el('p',{role:'status'},'正在绘制航线…');
@@ -111,7 +115,13 @@ export function mount(panel,{el,button,picker}) {
     try {
       const {items} = await loadCurriculum(grade,subject);
       if (!active) return;
+      if (items.length < (selected === null ? expeditions[difficulty].target : 3)) {
+        message = '这条航线的题量不足，请选择其他学科或降低远征强度。';
+        map(selected === null ? '[data-launch]' : '[data-chapter="' + selected + '"]');
+        return;
+      }
       voyage = new Expedition(items,difficulty,Math.random,atlas,chapters[chapter]);
+      panel = learningSession(container,ui,() => start(selected));
       battle();
     } catch {
       if (!active) return;
@@ -204,6 +214,7 @@ export function mount(panel,{el,button,picker}) {
         {grade,subject,difficulty,correct:voyage.correct,day,previousDay:dayKey(yesterday)}),day,'survey') :
         clearChapter(atlas,chapter,day));
     }
+    panel = container;
     panel.replaceChildren(...[
       el('h2',{class:'atlas-result',tabindex:'-1'},chapter === null ?
         (voyage.won ? '信标已点亮！' : '本次航线暂未点亮') : (voyage.won ? '守卫已击退！' : '种子舰撤退')),
@@ -242,11 +253,11 @@ export function mount(panel,{el,button,picker}) {
       el('div',{class:'actions'},
         !feedback && kit.instrument === 'prism' && !kit.prismUsed ? button('使用棱镜',() => {if (voyage.usePrism()) battle();}) : null,
         feedback ? button(voyage.finished || turn + 1 === limit ? '查看战报' : '继续航行',advance,{class:'primary','data-advance':''}) : null,
-        button('退出远征',reset))].filter(Boolean));
+        button('退出远征',reset,{'data-exit-voyage':''}))].filter(Boolean));
     focus(feedback ? '[data-advance]' : target || '.atlas-question');
   }
   const keydown = event => {
-    if (!voyage || voyage.finished || voyage.round.feedback || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!voyage || panel.hidden || voyage.finished || voyage.round.feedback || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const index = 'asdf'.indexOf(event.key.toLowerCase());
     if (event.key.length === 1 && index >= 0) {event.preventDefault(); answer(index);}
   };

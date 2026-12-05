@@ -13,6 +13,22 @@ import {checkChange,denominations,marketLevels,totalChange} from '../src/learnin
 import {clues,matches,nonogramLevels,runs} from '../src/learning/nonogram.js';
 import {clockLevels,dialValue,hourAngle,targetTime} from '../src/learning/clock.js';
 import {coordinates,destination,geoLevels,latLabel,lonLabel} from '../src/learning/geography.js';
+import {practiceClock} from '../src/learning/session.js';
+
+test('练习计时不计入暂停和确认重开的时间，重开后重新计时',() => {
+  let now = 0;
+  const clock = practiceClock(() => now);
+  now = 800;
+  clock.pause(true);
+  now = 5000;
+  clock.pause(true);
+  assert.equal(clock.seconds(),1);
+  clock.pause(false);
+  now = 5201;
+  assert.equal(clock.seconds(),2);
+  clock.reset();
+  assert.equal(clock.seconds(),1);
+});
 
 test('经纬领航路线正确跨越赤道或本初子午线，落点位于该档经纬网',() => {
   assert.deepEqual(geoLevels.easy.tasks.map(destination),[[30,60],[-30,-30],[0,90]]);

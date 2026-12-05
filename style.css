@@ -48,7 +48,7 @@ small,.muted { color:var(--muted); }
 .learning-entry { display:inline-grid; gap:.25rem; margin-top:.6rem; }
 .learning-entry span { font-size:.85rem; }
 .make-panel { max-width:48rem; margin:auto; }
-.make-panel > p { margin:.75rem 0; overflow-wrap:anywhere; }
+.make-panel .learning-session-body > p { margin:.75rem 0; overflow-wrap:anywhere; }
 .make-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.5rem; }
 .make-card { display:grid; align-content:center; min-height:6rem; padding:.4rem; overflow-wrap:anywhere;
   background:linear-gradient(150deg,#3f4d79,#20294c); }
@@ -56,7 +56,7 @@ small,.muted { color:var(--muted); }
 .make-card small,.make-expression { font-size:.72rem; }
 .make-panel [data-op] { min-width:3rem; font-size:1.2rem; }
 .pizza-panel { max-width:42rem; margin:auto; text-align:center; }
-.pizza-panel > p { margin:.65rem 0; }
+.pizza-panel .learning-session-body > p { margin:.65rem 0; }
 .pizza-panel .field { max-width:19rem; margin:.65rem auto; text-align:start; }
 .pizza-panel h2 { margin:.7rem 0 .25rem; }
 .pizza-art { display:block; width:min(100%,13rem); margin:.55rem auto; }
