@@ -94,6 +94,7 @@ test('三年级补编题库各有至少百题，覆盖本年级核心主题',asy
     ['music','音程的半音距离','C 到同组的降 E','三个半音'],
     ['art','定格动画','让橡皮泥人物在画面里向前走','每移动一小步就拍一张照片'],
     ['pe','选择新鲜卫生的食物','想查包装食品是否超过保质期','核对包装上的日期和保质期'],
+    ['reader','光荣的少先队','系在少先队员颈前的三角形标志','红领巾'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(3,subject);
