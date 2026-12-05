@@ -565,6 +565,20 @@ test('高二体育与健康有至少百题，涵盖专项技能和练习评价',
     '相同距离和出手次数下的命中率');
 });
 
+test('高二俄语和日语各有至少百题，练习钟点和调查表达',async () => {
+  const samples = [
+    ['russian','钟点表示法','选与俄语口语对应的时间：половина восьмого утра','早上七点半'],
+    ['japanese','报告小组调查结果','选与中文数据结论相符的日语：调查涵盖了三所学校。','三つの学校を対象に調査を行いました。'],
+  ];
+  for (const [subject,topic,prompt,answer] of samples) {
+    const {items,units} = await loadCurriculum(11,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
