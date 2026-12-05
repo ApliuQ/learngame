@@ -533,6 +533,30 @@ dialog::backdrop { background:#070923b8; }
 .idiom-cards small { display:block; line-height:1.3; color:#d1dbef; }
 .idiom-panel .actions button { min-height:44px; }
 .idiom-feedback { min-height:2.5em; margin:.4rem 0; color:#ffe5b7; }
+.poetry-panel { max-width:48rem; margin-inline:auto; }
+.poetry-order { display:flex; align-items:center; gap:.85rem; padding:.72rem; background:#213a43; border:1px solid #678f86; border-radius:.65rem; margin-bottom:.7rem; }
+.poetry-order b { display:grid; place-items:center; flex:none; width:3.15rem; aspect-ratio:1; border:1px solid #ddcfa0;
+  border-radius:.35rem; color:#252e34; background:#eeddb6; font:700 1.8rem/1 serif; }
+.poetry-order p { margin:0; color:#f5eddb; }
+.poetry-form label { display:block; margin-bottom:.28rem; }
+.poetry-entry { display:flex; gap:.4rem; }
+.poetry-entry input { width:100%; min-width:0; min-height:44px; padding:.4rem .55rem; font-size:1rem;
+  color:var(--ink); border:1px solid #8292ab; border-radius:.45rem; background:#101b2f; }
+.poetry-entry button { flex:none; padding-inline:.7rem; }
+.poetry-panel summary { cursor:pointer; padding:.6rem 0; min-height:44px; }
+.poetry-panel details p { overflow-wrap:anywhere; color:var(--muted); }
+.poetry-feedback { margin:.6rem 0; color:#ffe5b7; }
+.poetry-support { min-height:44px; }
+.poetry-support .actions { margin-top:.35rem; }
+.poetry-hint:empty { display:none; }
+.poetry-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.4rem;
+  list-style:none; padding:0; margin:.55rem 0; }
+.poetry-cards li { padding:.52rem; border:1px solid #6f8e8c; border-radius:.45rem; background:#162f39; }
+.poetry-cards small { display:block; margin-top:.18rem; }
+.poetry-cards mark { color:#ffe4a6; background:transparent; font-weight:750; }
+.poetry-order + .poetry-feedback + .actions + .poetry-cards li:last-child { animation:poetry-file .22s ease-out; }
+@keyframes poetry-file { from { opacity:.65; transform:translateY(.25rem); } }
+@media (prefers-reduced-motion:reduce) { .poetry-order + .poetry-feedback + .actions + .poetry-cards li:last-child { animation:none; } }
 @media (max-width:420px) {
   .food-cards, .idiom-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .food-card button, .idiom-cards button { padding-inline:.4rem; overflow-wrap:anywhere; }
