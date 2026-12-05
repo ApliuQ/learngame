@@ -1,3 +1,5 @@
+import {learningSession} from './session.js';
+
 const N = 0, E = 1, S = 2, W = 3;
 const names = ['上','右','下','左'];
 const directions = [[0,-1],[1,0],[0,1],[-1,0]];
@@ -47,7 +49,9 @@ export function readCircuit(board,rotations,closed) {
   return {active,lit:false};
 }
 
-export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
+export function mount(container,ui) {
+  const {el,button,picker,getBest,recordBest,sendSupply} = ui;
+  const panel = learningSession(container,ui,() => reset('[data-circuit-test]'));
   let level = 'easy', rotations, closed, moves, result = '';
   function reset(focus) {
     rotations = initialCircuit(circuitLevels[level].board);
@@ -74,7 +78,7 @@ export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
         '开关断开时没有闭合回路。合上开关后，再检查相邻导线是否对接。' :
         '回路不通。检查导线两头是否都与相邻格的接口相接。';
     }
-    draw('[data-circuit-test]');
+    draw(lit ? '.circuit-status' : '[data-circuit-test]');
   }
   function draw(focus) {
     const {board} = circuitLevels[level], best = getBest(level);
@@ -92,17 +96,15 @@ export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
           const name = tileNames[tile.kind] + (tile.kind === 'switch' ? (closed ? '已合上' : '已断开') : '');
           const attrs = {class:'circuit-tile' + (showLit && active.has(index) ? ' powered' : ''),
             'aria-label':name + '，接口朝' + ports.map(port => names[port]).join('、'),
-            'data-circuit-tile':index};
+            'data-circuit-tile':index,'aria-pressed':tile.kind === 'switch' ? String(closed) : null};
           const symbol = {battery:'+ −',lamp:showLit ? '☀' : '○',switch:closed ? '●' : '／'}[tile.kind];
           const drawing = [ports.map(port => el('span',{class:'circuit-port port-' + port,'aria-hidden':true})),
             ...(symbol ? [el('span',{class:'circuit-part','aria-hidden':true},symbol)] : [])];
           return tile.kind === 'wire' || tile.kind === 'switch' ? button(drawing,() => change(tile,index),attrs) :
             el('span',{...attrs,tabindex:'0',role:'img'},drawing);
         })),
-      el('div',{class:'actions'},
-        button('通电检测',testCircuit,{class:'primary','data-circuit-test':''}),
-        button('重置',() => reset('[data-circuit-reset]'),{'data-circuit-reset':''})),
-      el('p',{role:'status'},result || '两组接口需要面对面，才能相连。'));
+      button('通电检测',testCircuit,{class:'primary','data-circuit-test':'',disabled:showLit}),
+      el('p',{class:'circuit-status',role:'status',tabindex:-1},result || '两组接口需要面对面，才能相连。'));
     if (focus) panel.querySelector(focus)?.focus();
   }
   reset();

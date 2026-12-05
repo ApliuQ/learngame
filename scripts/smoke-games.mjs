@@ -315,8 +315,14 @@ async function checkAtlas(name,cdp) {
 
 async function checkRobot(name,cdp) {
   const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   await send('Page.navigate',{url:origin + '/?robot-regression#learning?play=robot'});
   await wait(() => document.querySelector('.robot-grid'));
+  const status = () => document.querySelector('.learning-session-body [role="status"]').textContent;
+  await use('[data-command="forward"]',method);
+  await use('[data-robot-run]',method);
+  assert.match(await evaluate(status),/未到达信标/);
+  await checkPracticeSession(cdp,use,method,() => document.querySelectorAll('.robot-program li').length,0,name);
   const point = await evaluate(() => {
     const node = document.querySelector('[data-command="forward"]');
     node.scrollIntoView({block:'center'});
@@ -333,29 +339,53 @@ async function checkRobot(name,cdp) {
   };
   for (let i = 0; i < 3; i++) await space('[data-command="forward"]');
   await space('[data-robot-run]');
-  assert.match(await wait(() => document.querySelector('.robot-panel [role="status"]')?.textContent.startsWith('到达信标！') &&
-    document.querySelector('.robot-panel [role="status"]').textContent),/4 条指令.*新纪录.*补给/);
+  assert.match(await evaluate(status),/4 条指令.*新纪录.*补给/);
   await space('[data-trace-back]');
   assert.match(await evaluate(() => document.querySelector('.robot-grid').getAttribute('aria-label')),/第 5 列/);
   await space('[data-trace-next]');
   assert.match(await evaluate(() => document.querySelector('.robot-grid').getAttribute('aria-label')),/第 6 列/);
   assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
-  await writeFile(resolve(output,'robot-' + name + '.png'),Buffer.from(data,'base64'));
+  await capturePracticePage(cdp,'robot',name);
   await evaluate(() => { window.beforeRobotReload = true; });
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeRobotReload && document.querySelector('.robot-panel .game-best')?.textContent),/最佳：4 条指令/);
-  console.log(name + ' · robot：触控、键盘、指令回看、结算和重载存档正常');
+  const f = 'forward', l = 'left', r = 'right', repeat = 'repeat';
+  const add = id => use('[data-command="' + id + '"]',method);
+  await level('medium');
+  for (let i = 0; i < 3; i++) await add(f);
+  await use('[data-robot-run]',method);
+  assert.match(await evaluate(status),/撞墙/);
+  await add(r);
+  await use('[data-move-command="3"]',method);
+  assert.match(await evaluate(() => document.querySelector('.robot-program li:nth-child(3) span').textContent),/右转/);
+  for (const id of [f,l,f,f]) await add(id);
+  await use('[data-robot-run]',method);
+  assert.match(await evaluate(status),/到达信标！用了 8 条指令/);
+  await checkPracticeReturn(cdp,use,method,'robot');
+  await level('medium');
+  assert.match(await evaluate(() => document.querySelector('.game-best').textContent),/最佳：8 条指令/);
+  await level('hard');
+  for (const id of [repeat,f,r,repeat,l,repeat,r,f]) await add(id);
+  await use('[data-robot-run]',method);
+  assert.match(await evaluate(status),/到达信标！用了 8 条指令/);
+  await checkPracticeReturn(cdp,use,method,'robot');
+  await level('hard');
+  assert.match(await evaluate(() => document.querySelector('.game-best').textContent),/最佳：8 条指令/);
+  console.log(name + ' · robot：三档通关、撞墙、指令上移与回看、暂停、重开、返回与存档正常');
 }
 
 async function checkCircuit(name,cdp) {
   const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   await send('Page.navigate',{url:origin + '/?circuit-regression#learning?play=circuit'});
   await wait(() => document.querySelector('.circuit-grid'));
-  const status = () => document.querySelector('.circuit-panel [role="status"]')?.textContent;
+  const status = () => document.querySelector('.learning-session-body [role="status"]')?.textContent;
   const test = () => evaluate(() => document.querySelector('[data-circuit-test]').click());
   await test();
   assert.match(await evaluate(status),/回路不通/);
+  await use('[data-circuit-tile="1"]',method);
+  await checkPracticeSession(cdp,use,method,() => document.querySelector('.game-best').textContent,
+    '操作 0 步 · 本难度最佳：—',name);
   const point = await evaluate(() => {
     const node = document.querySelector('[data-circuit-tile="1"]');
     node.scrollIntoView({block:'center'});
@@ -372,15 +402,39 @@ async function checkCircuit(name,cdp) {
   }
   await test();
   assert.match(await evaluate(status),/灯亮了！共 4 步.*新纪录.*补给/);
+  assert.equal(await evaluate(() => document.querySelector('[data-circuit-test]').disabled),true);
   assert.equal(await evaluate(() => document.querySelectorAll('.circuit-tile.powered').length),6);
   assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await evaluate(() => window.scrollTo(0,0));
-  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
-  await writeFile(resolve(output,'circuit-' + name + '.png'),Buffer.from(data,'base64'));
+  await capturePracticePage(cdp,'circuit',name);
   await evaluate(() => { window.beforeCircuitReload = true; });
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeCircuitReload && document.querySelector('.circuit-panel .game-best')?.textContent),/最佳：4 步/);
-  console.log(name + ' · circuit：触控、键盘、断路提示、点灯结算与重载正常');
+  for (const [id,rotations,switchIndex,steps] of [
+    ['medium',[[1,1],[3,2],[7,1],[8,3]],2,8],
+    ['hard',[[0,1],[1,1],[3,1],[9,1],[10,2],[12,1],[14,2]],13,10],
+  ]) {
+    await level(id);
+    const tile = index => '[data-circuit-tile="' + index + '"]';
+    for (const [index,count] of rotations) for (let i = 0; i < count; i++) await use(tile(index),method);
+    await use('[data-circuit-test]',method);
+    assert.match(await evaluate(status),/开关断开/);
+    await use(tile(switchIndex),method);
+    await use('[data-circuit-test]',method);
+    assert.match(await evaluate(status),new RegExp('灯亮了！共 ' + steps + ' 步'));
+    await checkPracticeReturn(cdp,use,method,'circuit');
+    await level(id);
+    assert.match(await evaluate(() => document.querySelector('.game-best').textContent),new RegExp('最佳：' + steps + ' 步'));
+  }
+  console.log(name + ' · circuit：三档通关、开关断路、暂停、重开、返回与存档正常');
+}
+
+async function capturePracticePage({send,evaluate},game,name) {
+  await evaluate(() => window.scrollTo(0,0));
+  const {cssContentSize} = await send('Page.getLayoutMetrics');
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:true,
+    clip:{x:0,y:0,width:cssContentSize.width,height:cssContentSize.height,scale:1}});
+  await writeFile(resolve(output,game + '-' + name + '.png'),Buffer.from(data,'base64'));
 }
 
 function practiceControls(cdp) {
@@ -511,8 +565,13 @@ async function checkMarket(name,cdp) {
 
 async function checkNonogram(name,cdp) {
   const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   await send('Page.navigate',{url:origin + '/?nonogram-regression#learning?play=nonogram'});
   await wait(() => document.querySelector('.nonogram-grid'));
+  await use('[data-pixel="0-0"]',method);
+  await use('[data-nonogram-check]',method);
+  assert.match(await evaluate(() => document.querySelector('.nonogram-status').textContent),/已符合.*行、.*列/);
+  await checkPracticeSession(cdp,use,method,() => document.querySelectorAll('.nonogram-cell.painted').length,0,name);
   const point = await evaluate(() => {
     const node = document.querySelector('[data-pixel="0-2"]');
     node.scrollIntoView({block:'center'});
@@ -546,12 +605,26 @@ async function checkNonogram(name,cdp) {
   assert.match(await evaluate(() => document.querySelector('.nonogram-status').textContent),/拼图完成！核对 1 次.*新纪录.*补给/);
   assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await evaluate(() => window.scrollTo(0,0));
-  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
-  await writeFile(resolve(output,'nonogram-' + name + '.png'),Buffer.from(data,'base64'));
+  await capturePracticePage(cdp,'nonogram',name);
   await evaluate(() => { window.beforeNonogramReload = true; });
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeNonogramReload && document.querySelector('.nonogram-panel .game-best')?.textContent),/最佳：核对 1 次/);
-  console.log(name + ' · nonogram：触控、方向键、留空标记、完成与重载正常');
+  const patterns = {
+    medium:['...#...','...##..','...###.','...####','.......','#######','.#####.'],
+    hard:['....#....','....#....','..#####..','.#######.','.##.#.##.','.#######.','.##...##.','..#####..','...#.#...'],
+  };
+  for (const [id,pattern] of Object.entries(patterns)) {
+    await level(id);
+    for (const [row,line] of pattern.entries()) {
+      for (let col = 0; col < line.length; col++) if (line[col] === '#') await use('[data-pixel="' + row + '-' + col + '"]',method);
+    }
+    await use('[data-nonogram-check]',method);
+    assert.match(await evaluate(() => document.querySelector('.nonogram-status').textContent),/拼图完成！核对 1 次/);
+    await checkPracticeReturn(cdp,use,method,'nonogram');
+    await level(id);
+    assert.match(await evaluate(() => document.querySelector('.game-best').textContent),/最佳：核对 1 次/);
+  }
+  console.log(name + ' · nonogram：三档通关、线索核对、暂停、重开、返回与存档正常');
 }
 
 async function checkClock(name,cdp) {

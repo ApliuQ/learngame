@@ -1,3 +1,5 @@
+import {learningSession} from './session.js';
+
 export const commands = {forward:'前进',left:'左转',right:'右转',repeat:'前进 ×2'};
 export const robotLevels = {
   easy:{name:'入门 · 顺序执行',map:['#######','#>...G#','#######'],limit:4,commands:['forward']},
@@ -32,7 +34,9 @@ export function runRobot(level,program) {
   return result(map[state.y][state.x] === 'G' ? 'success' : 'short');
 }
 
-export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
+export function mount(container,ui) {
+  const {el,button,picker,getBest,recordBest,sendSupply} = ui;
+  const panel = learningSession(container,ui,() => reset('[data-command]'));
   let level = 'easy', program = [], trace = runRobot(robotLevels[level],[]), step = 0, done = false, status = '';
   const reset = focus => {
     program = []; trace = runRobot(robotLevels[level],[]); step = 0; done = false; status = ''; draw(focus);
@@ -58,11 +62,16 @@ export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
     status = '';
     draw(focus);
   }
+  function moveBackward(index) {
+    const next = [...program];
+    [next[index - 1],next[index]] = [next[index],next[index - 1]];
+    edit(next,index === 1 ? '[data-remove-command="0"]' : '[data-move-command="' + (index - 1) + '"]');
+  }
   function draw(focus) {
     const board = robotLevels[level], state = trace.steps[step], best = getBest(level);
     const trail = new Set(trace.steps.slice(0,step).map(({x,y}) => x + ':' + y));
     panel.replaceChildren(
-      el('p',null,'先排好积木再运行。左右转只改变朝向，不移动；机器人必须停在星标上。键盘用 Tab 和空格操作。'),
+      el('p',null,'先排好积木再运行。左右转只改变朝向；向前走时别撞墙，最后要停在星标上。可上移或删除积木，键盘用 Tab 和空格操作。'),
       picker('难度',Object.entries(robotLevels).map(([id,item]) => [id,item.name]),level,value => {level = value; reset('select');}),
       el('p',{class:'game-best'},'本难度最佳：' + (best ? best + ' 条指令' : '—')),
       el('div',{class:'robot-grid',style:'--columns:' + board.map[0].length,role:'img',
@@ -77,8 +86,11 @@ export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
           'data-command':id,disabled:program.length >= board.limit}))),
       el('p',null,'积木程序：' + program.length + ' / ' + board.limit),
       el('ol',{class:'robot-program'},program.map((id,index) => el('li',null,
-        button(commands[id] + ' ×',() => edit(program.filter((_,i) => i !== index),'[data-command]'),
-          {'aria-label':'删除第 ' + (index + 1) + ' 条：' + commands[id]})))),
+        el('span',null,(index + 1) + ' · ' + commands[id]),
+        button('↑',() => moveBackward(index),{'aria-label':'上移第 ' + (index + 1) + ' 条：' + commands[id],
+          'data-move-command':index,disabled:!index}),
+        button('×',() => edit(program.filter((_,i) => i !== index),'[data-command]'),
+          {'aria-label':'删除第 ' + (index + 1) + ' 条：' + commands[id],'data-remove-command':index})))),
       el('div',{class:'actions'},
         button('运行',run,{class:'primary','data-robot-run':'',disabled:!program.length || done}),
         button('清空',() => reset('[data-command]'),{disabled:!program.length}),

@@ -1,3 +1,5 @@
+import {learningSession} from './session.js';
+
 export const nonogramLevels = {
   easy:{name:'入门 · 五格小镜',pattern:['..#..','.###.','#####','.###.','..#..']},
   medium:{name:'进阶 · 七格帆船',pattern:['...#...','...##..','...###.','...####','.......','#######','.#####.']},
@@ -29,7 +31,9 @@ export function matches(candidate,expected) {
   return same(rows,expected.rows) && same(columns,expected.columns);
 }
 
-export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
+export function mount(container,ui) {
+  const {el,button,picker,getBest,recordBest,sendSupply} = ui;
+  const panel = learningSession(container,ui,() => reset('[data-pencil="fill"]'));
   let level = 'easy', board, expected, mode, attempts, done, note, cursor;
   function reset(focus) {
     expected = clues(nonogramLevels[level].pattern);
@@ -51,7 +55,12 @@ export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
       const improved = recordBest(level,attempts), supplied = attempts === 1 && sendSupply();
       note = '拼图完成！核对 ' + attempts + ' 次。' + (improved ? ' 新纪录！' : '') +
         (supplied ? ' 已给星图远征送出补给。' : '');
-    } else note = '尚未符合所有线索。检查每行和每列的连续格数。';
+    } else {
+      const actual = clues(board);
+      const count = (lines,targets) => lines.filter((line,i) => line.join(',') === targets[i].join(',')).length;
+      note = '已符合 ' + count(actual.rows,expected.rows) + ' / ' + board.length + ' 行、' +
+        count(actual.columns,expected.columns) + ' / ' + board[0].length + ' 列。检查剩余的连续格数。';
+    }
     draw(done ? '.nonogram-status' : '[data-nonogram-check]');
   }
   function navigate(event,row,column) {
@@ -89,9 +98,7 @@ export function mount(panel,{el,button,picker,getBest,recordBest,sendSupply}) {
             'aria-label':'第 ' + (row + 1) + ' 行第 ' + (column + 1) + ' 列，' +
               (cell === '#' ? '已涂黑' : cell === 'x' ? '标为空格' : '未填写'),
           }))))))),
-      el('div',{class:'actions'},
-        button('核对线索',check,{class:'primary','data-nonogram-check':'',disabled:done}),
-        button('清空棋盘',() => reset('[data-nonogram-reset]'),{'data-nonogram-reset':''})),
+      button('核对线索',check,{class:'primary','data-nonogram-check':'',disabled:done}),
       el('p',{class:'nonogram-status',role:'status',tabindex:-1},note || '可用方向键移动格子，空格键涂画。'));
     if (focus) panel.querySelector(focus)?.focus();
   }
