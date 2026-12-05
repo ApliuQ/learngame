@@ -9,6 +9,19 @@ import {activeOutfit,equipOutfit} from '../src/learning/atlas-outfit.js';
 import {robotLevels,runRobot} from '../src/learning/robot.js';
 import {chapterOpen,chapters,claimMission,clearChapter,logMission,missionFor} from '../src/learning/atlas-campaign.js';
 import {circuitLevels,initialCircuit,readCircuit} from '../src/learning/circuit.js';
+import {checkChange,denominations,marketLevels,totalChange} from '../src/learning/market.js';
+
+test('零钱小铺每单都有库存内的找零方案，不足、超额和超库存均不能提交',() => {
+  const feasible = (order,i = 0,pieces = []) => i === denominations.length ? checkChange(order,pieces) === 'exact' :
+    Array.from({length:(order.stock[i] ?? 0) + 1},(_,count) => count).some(count => feasible(order,i + 1,[...pieces,count]));
+  for (const {orders} of Object.values(marketLevels)) for (const order of orders) assert.ok(feasible(order),order.name);
+  const {orders:[order]} = marketLevels.easy;
+  assert.equal(checkChange(order,[0,0,1,0,0,0,0]),'exact');
+  assert.equal(checkChange(order,[0,0,0,1,0,0,0]),'short');
+  assert.equal(checkChange(order,[0,0,1,1,0,0,0]),'over');
+  assert.equal(checkChange(order,[0,0,2,0,0,0,0]),'stock');
+  assert.equal(totalChange([0,0,0,1,1,1,1]),180);
+});
 
 test('电路必须经双向对接的导线和灯泡返回电池，断开的开关阻止导通',() => {
   for (const [id,{board}] of Object.entries(circuitLevels)) {

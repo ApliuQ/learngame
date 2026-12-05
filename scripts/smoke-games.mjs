@@ -13,7 +13,8 @@ const pizzaOnly = only === 'pizza';
 const atlasOnly = only === 'atlas';
 const robotOnly = only === 'robot';
 const circuitOnly = only === 'circuit';
-const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly ? [] : only ? only.split(',') : Object.keys(games);
+const marketOnly = only === 'market';
+const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -378,6 +379,49 @@ async function checkCircuit(name,cdp) {
   console.log(name + ' · circuit：触控、键盘、断路提示、点灯结算与重载正常');
 }
 
+async function checkMarket(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?market-regression#learning?play=market'});
+  await wait(() => document.querySelector('.market-tray'));
+  const point = await evaluate(() => {
+    const node = document.querySelector('[data-market-add="2"]');
+    node.scrollIntoView({block:'center'});
+    const {x,y,width,height} = node.getBoundingClientRect();
+    return {x:x + width / 2,y:y + height / 2};
+  });
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait(() => document.querySelector('.market-total')?.textContent.includes('2.00'));
+  const press = async selector => {
+    await evaluate(selector => document.querySelector(selector).focus(),selector);
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space'});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space'});
+  };
+  const submit = () => press('[data-market-check]');
+  const next = () => press('[data-market-next]');
+  await submit();
+  assert.match(await evaluate(() => document.querySelector('.market-message').textContent),/找零正确/);
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await evaluate(() => window.scrollTo(0,0));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'market-' + name + '.png'),Buffer.from(data,'base64'));
+  await next();
+  await press('[data-market-add="2"]');
+  await press('[data-market-add="3"]');
+  await press('[data-market-add="3"]');
+  await submit();
+  await next();
+  await press('[data-market-add="1"]');
+  await press('[data-market-add="2"]');
+  await submit();
+  await next();
+  assert.match(await evaluate(() => document.querySelector('.market-panel [role="status"]').textContent),/6 张／枚零钱，试错 0 次.*新纪录.*补给/);
+  await evaluate(() => { window.beforeMarketReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeMarketReload && document.querySelector('.market-panel .game-best')?.textContent),/最佳：6 张／枚/);
+  console.log(name + ' · market：触控、键盘、三单找零、结算与重载正常');
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -503,6 +547,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'circuit';
       await checkCircuit(name,cdp);
     }
+    if (!only || marketOnly) {
+      mode = 'market';
+      await checkMarket(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -528,6 +576,7 @@ try {
   if (!only || atlasOnly) console.log('Chrome：星图远征覆盖 ' + selected.length + ' 种尺寸');
   if (!only || robotOnly) console.log('Chrome：积木机器人覆盖 ' + selected.length + ' 种尺寸');
   if (!only || circuitOnly) console.log('Chrome：电路工坊覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || marketOnly) console.log('Chrome：零钱小铺覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }

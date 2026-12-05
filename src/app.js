@@ -19,6 +19,7 @@ const learningGames = {
   atlas:{name:'星图远征',rule:'点亮信标，修复学习世界',style:'atlas-panel',load:() => import('./learning/atlas.js')},
   robot:{name:'积木机器人',rule:'编排指令，引导机器人到达信标',style:'robot-panel',load:() => import('./learning/robot.js')},
   circuit:{name:'电路工坊',rule:'旋转导线，点亮闭合回路',style:'circuit-panel',load:() => import('./learning/circuit.js')},
+  market:{name:'零钱小铺',rule:'经营小铺，用有限零钱找零',style:'market-panel',load:() => import('./learning/market.js')},
 };
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];
