@@ -19,7 +19,7 @@ export function mount(container,ui) {
     index = assists = 0; finished = false;
     deal(focus);
   }
-  function choose(word) {
+  function choose(word,event) {
     const route = current();
     hinted = null;
     if (word[0] !== chainTail(route,path)) {
@@ -35,7 +35,8 @@ export function mount(container,ui) {
     feedback = hasExit ? '可以接上终点，完成这条驿路。' :
       hasChoices ? '已接上「' + word + '」，下一张要以「' + chainTail(route,path) + '」开头。' :
         '这条支路暂时没有后继。可撤回一张再选。';
-    draw(hasExit ? '[data-idiom-finish]' : hasChoices ? '[data-idiom-tail]' : '[data-idiom-undo]');
+    draw(hasExit ? '[data-idiom-finish]' : hasChoices ? '[data-idiom-tail]' : '[data-idiom-undo]',
+      hasChoices && !hasExit && event.detail > 0);
   }
   function undo() {
     const word = path.pop();
@@ -69,7 +70,7 @@ export function mount(container,ui) {
       button('再接一轮',() => reset('[data-idiom-title]'),{class:'primary'}));
     panel.querySelector('[data-idiom-title]').focus();
   }
-  function draw(focus) {
+  function draw(focus,preventScroll = false) {
     const route = current(), best = getBest(difficulty), visited = chainProgress(route,path);
     const chain = [route.start,...path,...(solved ? [route.finish] : [])];
     const needs = chainTail(route,path);
@@ -94,8 +95,8 @@ export function mount(container,ui) {
       el('div',{class:'idiom-cards',role:'group','aria-label':'备选成语牌'},route.cards.map(([word,meaning]) =>
         button([el('strong',null,el('b',null,word[0]),word.slice(1)),
           el('small',null,path.includes(word) ? '已接入' : hinted === word ? '建议下一张 · ' + meaning : meaning)],
-        () => choose(word),{'data-idiom-card':word,disabled:path.includes(word) || solved}))));
-    if (focus) panel.querySelector(focus)?.focus();
+        event => choose(word,event),{'data-idiom-card':word,disabled:path.includes(word) || solved}))));
+    if (focus) panel.querySelector(focus)?.focus({preventScroll});
   }
   reset();
   return () => {};

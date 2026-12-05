@@ -34,6 +34,7 @@ const tangramOnly = only === 'tangram';
 const rhythmOnly = only === 'rhythm';
 const foodWebOnly = only === 'food-web';
 const idiomOnly = only === 'idiom-chain';
+const learningControlsOnly = only === 'learning-controls';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
@@ -41,11 +42,12 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
-  phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
+  phone:[learningControlsOnly ? 320 : 390,learningControlsOnly ? 640 : 844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
+const learningMethod = (name,override) => override ?? (name === 'desktop' ? 'keyboard' : 'touch');
 const profile = JSON.stringify({mathFormat:'choice',muted:true,bgm:false,vibration:false,config:{
   questionLimit:5,timePerQuestion:0,roundSeconds:20,
 }});
@@ -1229,10 +1231,10 @@ async function checkTyping(name,cdp) {
   console.log(name + ' · typing：三档通关、错字定位、回改、暂停、重开和刷新存档正常');
 }
 
-async function checkTangram(name,cdp) {
+async function checkTangram(name,cdp,override) {
   const {send,evaluate,wait} = cdp;
   const {use,level} = practiceControls(cdp);
-  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const method = learningMethod(name,override);
   const control = id => '[data-tangram-control="' + id + '"]';
   const status = () => document.querySelector('.tangram-panel .learning-session-body [role="status"]')?.textContent;
   const pose = () => document.querySelector('[data-tangram-pose]').dataset.tangramPose.split(',').map(Number);
@@ -1286,7 +1288,7 @@ async function checkTangram(name,cdp) {
         for (let j = 0; j < (turn - currentTurn + 4) % 4; j++) await keyOrControl('r','KeyR','turn');
         if (flip) await keyOrControl('f','KeyF','flip');
         await place();
-        if (id === 'hard' && index === 2 && i === 4) await capturePracticePage(cdp,'tangram',name);
+        if (id === 'hard' && index === 2 && i === 4) await capturePracticePage(cdp,'tangram',override ? name + '-' + method : name);
       }
       assert.equal(await evaluate(status),'轮廓已完整填满！');
       await use('[data-tangram-next]',method);
@@ -1304,10 +1306,10 @@ async function checkTangram(name,cdp) {
   }
 }
 
-async function checkRhythm(name,cdp,browser,browserContextId,targetId) {
+async function checkRhythm(name,cdp,browser,browserContextId,targetId,override) {
   const {send,evaluate,wait} = cdp;
   const {use,level} = practiceControls(cdp);
-  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const method = learningMethod(name,override);
   const start = '[data-rhythm-start]', next = '[data-rhythm-next]';
   const status = () => document.querySelector('.rhythm-panel .learning-session-body [role="status"]')?.textContent;
   const started = async () => {
@@ -1339,7 +1341,7 @@ async function checkRhythm(name,cdp,browser,browserContextId,targetId) {
       }
       if (capture && i === 0) {
         const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
-        await writeFile(resolve(output,'rhythm-' + name + '.png'),Buffer.from(data,'base64'));
+        await writeFile(resolve(output,'rhythm-' + name + (override ? '-' + method : '') + '.png'),Buffer.from(data,'base64'));
       }
     }
   };
@@ -1405,16 +1407,18 @@ async function checkRhythm(name,cdp,browser,browserContextId,targetId) {
   console.log(name + ' · rhythm：三档九条邮路通关、有效投递、失败重试、暂停、重开和存档正常');
 }
 
-async function checkFoodWeb(name,cdp) {
+async function checkFoodWeb(name,cdp,override) {
   const {send,evaluate,wait} = cdp;
   const {use,level} = practiceControls(cdp);
-  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const method = learningMethod(name,override);
   const pick = id => use('[data-food-node="' + id + '"]',method);
   const connectEdge = async ([from,to]) => {await pick(from); await pick(to);};
   const check = () => use('[data-food-check]',method);
   const status = () => document.querySelector('.food-panel .learning-session-body [role="status"]')?.textContent;
   await send('Page.navigate',{url:origin + '/?food-web#learning?play=food-web'});
   await wait(() => document.querySelector('[data-food-heading]'));
+  if (override && name === 'phone') assert.equal(await evaluate(() =>
+    getComputedStyle(document.querySelector('.food-cards')).gridTemplateColumns.split(' ').length),2);
   await connectEdge(['hopper','grass']);
   assert.match(await evaluate(status),/方向反了/);
   await connectEdge(['grass','hopper']);
@@ -1449,7 +1453,7 @@ async function checkFoodWeb(name,cdp) {
         if (position === 0) {
           await evaluate(() => document.querySelector('.food-cards').scrollIntoView({block:'start'}));
           const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
-          await writeFile(resolve(output,'food-web-' + name + '.png'),Buffer.from(data,'base64'));
+          await writeFile(resolve(output,'food-web-' + name + (override ? '-' + method : '') + '.png'),Buffer.from(data,'base64'));
         }
         await check();
       }
@@ -1466,14 +1470,16 @@ async function checkFoodWeb(name,cdp) {
   console.log(name + ' · food-web：三档九站、方向纠错、拆线、食物中断、暂停与存档正常');
 }
 
-async function checkIdiomChain(name,cdp) {
+async function checkIdiomChain(name,cdp,override) {
   const {send,evaluate,wait} = cdp;
   const {use,level} = practiceControls(cdp);
-  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const method = learningMethod(name,override);
   const pick = word => use('[data-idiom-card="' + word + '"]',method);
   const status = () => document.querySelector('.idiom-panel .learning-session-body [role="status"]')?.textContent;
   await send('Page.navigate',{url:origin + '/?idiom-chain#learning?play=idiom-chain'});
   await wait(() => document.querySelector('[data-idiom-title]'));
+  if (override && name === 'phone') assert.equal(await evaluate(() =>
+    getComputedStyle(document.querySelector('.idiom-cards')).gridTemplateColumns.split(' ').length),2);
   await pick('大功告成');
   assert.match(await evaluate(status),/现在要接「意」/);
   await pick('意味深长');
@@ -1496,12 +1502,21 @@ async function checkIdiomChain(name,cdp) {
       while (!canFinish(route,path)) {
         const word = nextHint(route,path);
         assert.ok(word);
+        if (override && method === 'touch' && id === 'hard' && index === 0) await evaluate(word => {
+          document.querySelector('[data-idiom-card="' + word + '"]').addEventListener('click',() => {
+            window.idiomCardScroll = scrollY;
+          },{capture:true,once:true});
+        },word);
         await pick(word);
         path.push(word);
+        if (override && method === 'touch' && id === 'hard' && index === 0 &&
+            await evaluate(() => document.activeElement.matches('[data-idiom-tail]'))) {
+          assert.ok(await evaluate(() => Math.abs(scrollY - window.idiomCardScroll) <= 1),'接牌后卡区不应跳回规则区');
+        }
         if (id === 'hard' && index === 0 && path.length === 4) {
           await evaluate(() => document.querySelector('[data-idiom-title]').scrollIntoView({block:'start'}));
           const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
-          await writeFile(resolve(output,'idiom-chain-' + name + '.png'),Buffer.from(data,'base64'));
+          await writeFile(resolve(output,'idiom-chain-' + name + (override ? '-' + method : '') + '.png'),Buffer.from(data,'base64'));
         }
       }
       assert.equal(await evaluate(() => document.querySelectorAll('[data-idiom-visited]').length),route.stops.length);
@@ -2156,6 +2171,19 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'idiom-chain';
       await checkIdiomChain(name,cdp);
     }
+    if (learningControlsOnly) {
+      for (const method of ['touch','keyboard']) {
+        mode = 'tangram/' + method;
+        await checkTangram(name,cdp,method);
+        mode = 'rhythm/' + method;
+        await checkRhythm(name,cdp,browser,browserContextId,targetId,method);
+        mode = 'food-web/' + method;
+        await checkFoodWeb(name,cdp,method);
+        mode = 'idiom-chain/' + method;
+        await checkIdiomChain(name,cdp,method);
+        console.log(name + ' · learning-controls：四款游戏逐档通关（' + method + '）');
+      }
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -2170,7 +2198,7 @@ const version = await (await fetch(chrome + '/json/version')).json();
 const browser = await connect(version.webSocketDebuggerUrl);
 try {
   const selected = process.env.SMOKE_VIEWPORT ? [process.env.SMOKE_VIEWPORT] :
-    arenaEdgesOnly || homeNavOnly ? ['phone'] : Object.keys(viewports);
+    learningControlsOnly ? ['phone','tablet'] : arenaEdgesOnly || homeNavOnly ? ['phone'] : Object.keys(viewports);
   for (const name of selected) assert.ok(viewports[name],name);
   const outcomes = await Promise.allSettled(selected.map(name => check(name,viewports[name],browser)));
   const failures = outcomes.flatMap(outcome => outcome.status === 'rejected' ? [outcome.reason] : []);
@@ -2195,6 +2223,7 @@ try {
   if (!only || rhythmOnly) console.log('Chrome：节拍邮差覆盖 ' + selected.length + ' 种尺寸');
   if (!only || foodWebOnly) console.log('Chrome：生态接力站覆盖 ' + selected.length + ' 种尺寸');
   if (!only || idiomOnly) console.log('Chrome：成语驿路覆盖 ' + selected.length + ' 种尺寸');
+  if (learningControlsOnly) console.log('Chrome：四款学习游戏在 ' + selected.length + ' 种尺寸均完成触控、键盘及逐档通关');
 } finally {
   browser.close();
 }
