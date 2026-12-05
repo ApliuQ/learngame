@@ -161,6 +161,14 @@ test('五年级科学有至少百题，覆盖热传递和简单机械等主题',
     '水通过流动产生热对流');
 });
 
+test('五年级语文有至少百题，覆盖说明文与人物描写等主题',async () => {
+  const {items,units} = await loadCurriculum(5,'chinese');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('汉字真有趣'));
+  assert.equal(items.find(item => item.topic === '说明性文章' && item.prompt ===
+    '选括号内主要使用的说明方法：松鼠的尾巴张开时（像一把毛茸茸的小伞）')?.answer,'打比方');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
