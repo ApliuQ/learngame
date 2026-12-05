@@ -784,6 +784,7 @@ function gameBoard(match,engine) {
   const totals = {shoot:'击落',maze:'路口',stack:'层',fish:'条鱼',match:'组',board:'格',runner:'格',defense:'波'};
   const board = el('section',{class:mode === 'board' ? 'game-board' : 'game-board game-' + mode,'aria-label':games[mode].name});
   const clock = el('strong',{class:'game-clock'});
+  const compactClock = el('strong',{class:'game-clock compact-clock'});
   const scenes = engine.state.map((state,i) => {
     const detail = el('span',{class:'game-progress'});
     const field = el('div',{class:mode === 'board' ? 'game-field board-track' : 'game-field','aria-hidden':true});
@@ -808,7 +809,14 @@ function gameBoard(match,engine) {
   if (mode === 'tug') board.append(rope);
   board.append(el('div',{class:'game-lanes'},scenes.map(scene => scene.panel)));
   function render(now) {
-    if (engine.duration) clock.textContent = Math.ceil((engine.status === 'ready' ? engine.duration : engine.remaining(now)) / 1000) + ' 秒';
+    if (engine.duration) {
+      const seconds = Math.ceil((engine.status === 'ready' ? engine.duration : engine.remaining(now)) / 1000);
+      const text = '剩 ' + seconds + ' 秒';
+      if (clock.textContent !== text) for (const timer of [clock,compactClock]) {
+        timer.textContent = text;
+        timer.classList.toggle('clock-ending',seconds <= 5);
+      }
+    }
     if (mode === 'tug') rope.style.setProperty('--pull',(engine.pull * 8) + '%');
     for (const [i,{state,detail,cells,marker}] of scenes.entries()) {
       const {progress,lives,opened} = state;
@@ -875,7 +883,7 @@ function gameBoard(match,engine) {
     return app.querySelectorAll('.side-' + side + ' .options button')[choice];
   }
   render(0);
-  return {board,render,animate};
+  return {board,render,animate,compactClock};
 }
 function battle(screen) {
   if (activeMatch?.saveKey !== saveKey() || activeMatch?.game !== game || activeMatch?.unit !== unit) {
@@ -895,6 +903,8 @@ function battle(screen) {
   const match = activeMatch;
   const mini = match.game !== 'arena';
   const engine = mini ? new SideGame(match.items,match.config,match.bot,match.game) : new Battle(match.items,match.config,match.bot);
+  const timedDuel = !!engine.duration && match.kind === 'human';
+  if (timedDuel) screen.classList.add('timed-duel');
   const scene = mini ? gameBoard(match,engine) : null;
   const {config:rules} = match;
   const {maxHp,timePerQuestion,superCharge} = rules;
@@ -989,11 +999,13 @@ function battle(screen) {
       keypad,numberInput,numberButtons,guide,superMove,question:null,phase:null};
   });
   const bar = el('header',{class:'bar battle-bar'},pauseButton,
-    el('div',null,el('strong',null,match.name),el('span',{class:'muted'},
+    timedDuel ? scene.compactClock : null,
+    el('div',{class:'battle-topic'},el('strong',null,match.name),el('span',{class:'muted'},
       ' · ' + match.topic + ' · ' + (match.isWord ? modeLabels[rules.mode] :
         numberFormat() ? mathFormats[rules.mathFormat] : '四选一'))),
     toolbar());
   const fight = el('div',{class:'battle-content'},scene?.board,
+    timedDuel ? el('p',{class:'narrow-duel-tip'},'长题可横屏并排作答。') : null,
     el('div',{class:'fight-grid' + (match.bot ? ' duel-bot' : '')},sides.map(side => side.panel)));
   screen.append(bar);
   if (!mini) screen.append(notice);

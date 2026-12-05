@@ -17,8 +17,9 @@ const marketOnly = only === 'market';
 const nonogramOnly = only === 'nonogram';
 const clockOnly = only === 'clock';
 const geographyOnly = only === 'geography';
+const arenaEdgesOnly = only === 'arena-edges';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly ? [] : only ? only.split(',') : Object.keys(games);
+  clockOnly || geographyOnly || arenaEdgesOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -961,6 +962,88 @@ async function checkGeography(name,cdp) {
   console.log(name + ' · geography：三档通关、错答反馈、暂停、重开、返回与存档正常');
 }
 
+async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
+  const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp);
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
+  await evaluate((prefix,profile) => {
+    const settings = JSON.parse(profile);
+    settings.config.roundSeconds = 0;
+    localStorage.setItem(prefix + 'settings',JSON.stringify(settings));
+  },prefix,profile);
+  await send('Page.navigate',{url:origin + '/?arena-edges#setup?grade=7&subject=geography&game=mole&step=heroes&kind=human'});
+  const launch = '.screen-setup > .actions .primary';
+  await wait(selector => document.querySelector(selector),launch);
+  const fixture = await send('Runtime.evaluate',{expression:`import('/src/curriculum.js').then(async ({loadGrade}) => {
+    const {geography:bank} = await loadGrade(7);
+    bank.units.push('空单元测试','两题单元测试');
+    bank.items.push(...bank.items.slice(0,2).map(item => ({...item,topic:'两题单元测试'})));
+  })`,awaitPromise:true});
+  assert.equal(fixture.exceptionDetails,undefined);
+  const setupHash = '#setup?grade=7&subject=geography&game=mole&step=heroes&kind=human';
+  for (const unit of ['空单元测试','两题单元测试']) {
+    await evaluate((hash,unit) => location.hash = hash + '&unit=' + encodeURIComponent(unit),setupHash,unit);
+    await wait((selector,unit) => new URLSearchParams(location.hash.split('?')[1]).get('unit') === unit &&
+      document.querySelector(selector),launch,unit);
+    await use(launch,'touch');
+    assert.match(await wait(() => document.querySelector('.toast')?.textContent),/不足 4 道不同题目/);
+    assert.ok(await evaluate(() => document.querySelector('.screen-setup') && !document.querySelector('.screen-battle')));
+  }
+  await evaluate(hash => location.hash = hash,setupHash);
+  await wait(selector => !document.querySelector('.toast') && document.querySelector(selector),launch);
+  await use(launch,'touch');
+  const answerable = () => document.querySelector('.side-0 .options button:not(:disabled)');
+  await wait(answerable);
+  await evaluate(() => scrollTo(0,0));
+  const fits = () => [...document.querySelectorAll('.options button')].every(button => {
+    const rect = button.getBoundingClientRect();
+    return rect.right <= innerWidth && rect.bottom <= innerHeight && rect.height >= 44;
+  });
+  assert.ok(await evaluate(fits),'320 × 640 下地理首题的选项需要滚动');
+  await wait(() => document.querySelector('.compact-clock').textContent === '剩 45 秒' &&
+    [...document.querySelectorAll('.options button')].every(button => getComputedStyle(button).opacity === '1'));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'mole-narrow.png'),Buffer.from(data,'base64'));
+  const timer = () => document.querySelector('.compact-clock').textContent;
+  const {targetId:other} = await browser.send('Target.createTarget',{url:'about:blank',browserContextId});
+  try {
+    await browser.send('Target.activateTarget',{targetId:other});
+    await wait(() => document.hidden && document.querySelector('[data-battle-resume]'));
+    const paused = await evaluate(timer);
+    await delay(1150);
+    await browser.send('Target.activateTarget',{targetId});
+    await wait(() => !document.hidden);
+    assert.equal(await evaluate(timer),paused);
+    assert.ok(await evaluate(() => document.querySelector('.battle-content').inert));
+    await use('[data-battle-resume]','touch');
+    await wait(text => document.querySelector('.compact-clock').textContent !== text,paused);
+  } finally {await browser.send('Target.closeTarget',{targetId:other});}
+  const correct = await send('Runtime.evaluate',{expression:`import('/src/curriculum.js').then(async ({loadGrade}) => {
+    const {geography:bank} = await loadGrade(7);
+    const panel = document.querySelector('.side-0');
+    const prompt = panel.querySelector('.prompt').textContent;
+    const item = bank.items.find(item => item.prompt === prompt);
+    const target = [...panel.querySelectorAll('.options button')].find(button => button.getAttribute('aria-label') === item.answer);
+    for (let i = 0; i < 8; i++) target.click();
+  })`,awaitPromise:true});
+  assert.equal(correct.exceptionDetails,undefined);
+  await wait(() => document.querySelector('.side-0 .feedback')?.textContent === '答对！');
+  assert.equal(await evaluate(() => document.querySelector('.game-progress').textContent),'1 分');
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:430,deviceScaleFactor:1,mobile:true});
+  await evaluate(() => scrollTo(0,document.documentElement.scrollHeight));
+  assert.equal(await evaluate(() => {
+    const pause = document.querySelector('.battle-bar > button').getBoundingClientRect();
+    return pause.top >= 0 && pause.bottom < innerHeight && scrollY > 0;
+  }),true);
+  await use('.battle-bar > button:first-child','touch');
+  await wait(() => document.querySelector('[data-battle-resume]'));
+  await send('Emulation.setDeviceMetricsOverride',{width:640,height:320,deviceScaleFactor:1,mobile:true});
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+    document.querySelector('.game-heading .game-clock').offsetWidth > 0));
+  assert.equal(await evaluate(() => document.querySelector('.game-progress').textContent),'1 分');
+  console.log('phone · arena-edges：320×640 七年级地理选项无需滚屏，暂停常驻、真实后台暂停、转屏、连点与空/两题单元限制正常');
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -977,6 +1060,10 @@ async function check(name,[width,height,mobile],browser) {
     await send('Page.navigate',{url:origin + '/?regression#home?arena=math'});
     await wait(() => document.querySelector('.game-picker')?.children.length);
     await evaluate((prefix,profile) => localStorage.setItem(prefix + 'settings',profile),prefix,profile);
+    if (arenaEdgesOnly) {
+      mode = 'arena-edges';
+      await checkArenaEdges(cdp,browser,browserContextId,targetId);
+    }
     for (const [round,id] of modes.entries()) {
       mode = id;
       assert.ok(Object.hasOwn(games,mode),mode);
@@ -1140,7 +1227,7 @@ async function check(name,[width,height,mobile],browser) {
 const version = await (await fetch(chrome + '/json/version')).json();
 const browser = await connect(version.webSocketDebuggerUrl);
 try {
-  const selected = process.env.SMOKE_VIEWPORT ? [process.env.SMOKE_VIEWPORT] : Object.keys(viewports);
+  const selected = process.env.SMOKE_VIEWPORT ? [process.env.SMOKE_VIEWPORT] : arenaEdgesOnly ? ['phone'] : Object.keys(viewports);
   for (const name of selected) assert.ok(viewports[name],name);
   const outcomes = await Promise.allSettled(selected.map(name => check(name,viewports[name],browser)));
   const failures = outcomes.flatMap(outcome => outcome.status === 'rejected' ? [outcome.reason] : []);
