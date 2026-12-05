@@ -206,6 +206,14 @@ test('五年级体育与健康和学生读本各有至少百题，覆盖教材�
   }
 });
 
+test('六年级科学有至少百题，覆盖栖息地与地表变化等主题',async () => {
+  const {items,units} = await loadCurriculum(6,'science');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('生物的栖息地'));
+  assert.equal(items.find(item => item.topic === '流水对地表形态的影响' && item.prompt ===
+    '选与场景相符的主要过程或结果：携带泥沙的水流进入较平静的湖泊，泥沙落到底部')?.answer,'泥沙沉积');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
