@@ -425,6 +425,15 @@ test('高一思想政治有至少百题，涵盖必修各册知识点',async () 
     '选材料主要体现的法治要求：市场监管部门按法定权限和程序处理违法经营行为')?.answer,'严格执法');
 });
 
+test('高一历史有至少百题，涵盖中外历史纲要两册',async () => {
+  const {items,units} = await loadCurriculum(10,'history');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('中华文明的起源与早期国家'));
+  assert.equal(items.find(item => item.topic === '欧洲的思想解放运动' && item.prompt ===
+    '选与材料对应的思想主张：孟德斯鸠主张不同权力应相互制约')?.answer,'权力分立');
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
