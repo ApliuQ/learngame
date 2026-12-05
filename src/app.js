@@ -4,7 +4,7 @@ import {allLists, badges, dayKey, deleteList, exportLists, fundAtlas, getBestSco
   importLists, parseWords, putSettings, recordLearningBest, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, explainQuestion, mathFormats, practiceSummary, questionKey, usesNumbers} from './practice.js';
-import {boardRoute, games, SideGame, mazeChoices, mazeRoute, snakeRoute, warmupRules} from './games.js';
+import {boardRoute, games, SideGame, mazeRoute, snakeRoute, warmupRules} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
 import {portrait} from './portraits.js';
 
@@ -323,17 +323,28 @@ function learning(screen) {
   const requested = query.get('play');
   const id = Object.hasOwn(learningGames,requested) ? requested : '24';
   const {name,style,load} = learningGames[id];
-  screen.append(header('学习游戏 · ' + name));
+  let hasUnfinishedProgress;
+  screen.append(header('学习游戏 · ' + name,() => {
+    if (!hasUnfinishedProgress?.()) {go('home'); return;}
+    dialog('离开本轮？',(body,close) => body.append(el('p',null,'本轮尚未完成，离开会丢弃本轮进度。'),
+      el('div',{class:'actions'},button('继续游戏',close,{autofocus:true,'data-keep-learning':''}),
+        button('离开并丢弃',() => {close(); go('home');},{'data-leave-learning':''}))));
+  }));
   const panel = el('section',{class:'panel ' + style},'正在加载' + name + '…');
   screen.append(panel);
   const token = revision;
+  const failed = () => {
+    if (token === revision) panel.replaceChildren(el('p',{role:'status'},'无法加载' + name + '。'),
+      button('重新加载页面',() => location.reload()));
+  };
+  const timer = setTimeout(failed,12000);
+  dispose = () => clearTimeout(timer);
   load().then(({mount}) => {
     if (token !== revision) return;
     dispose = mount(panel,{el,button,picker,sendSupply:() => fundAtlas('learning.' + id),getBest:level => getLearningBest(id,level),
-      recordBest:(level,score) => recordLearningBest(id,level,score)});
-  }).catch(() => {
-    if (token === revision) panel.replaceChildren('无法加载' + name + '。',button('重试',paint));
-  });
+      recordBest:(level,score) => recordLearningBest(id,level,score),
+      guardExit:predicate => {hasUnfinishedProgress = predicate;}});
+  }).catch(failed).finally(() => clearTimeout(timer));
 }
 function classroom(screen) {
   screen.append(header(arenaName() + ' · 课堂模式'));
@@ -773,6 +784,7 @@ function gameBoard(match,engine) {
   const totals = {shoot:'击落',maze:'路口',stack:'层',fish:'条鱼',match:'组',board:'格',runner:'格',defense:'波'};
   const board = el('section',{class:mode === 'board' ? 'game-board' : 'game-board game-' + mode,'aria-label':games[mode].name});
   const clock = el('strong',{class:'game-clock'});
+  const compactClock = el('strong',{class:'game-clock compact-clock'});
   const scenes = engine.state.map((state,i) => {
     const detail = el('span',{class:'game-progress'});
     const field = el('div',{class:mode === 'board' ? 'game-field board-track' : 'game-field','aria-hidden':true});
@@ -797,7 +809,14 @@ function gameBoard(match,engine) {
   if (mode === 'tug') board.append(rope);
   board.append(el('div',{class:'game-lanes'},scenes.map(scene => scene.panel)));
   function render(now) {
-    if (engine.duration) clock.textContent = Math.ceil((engine.status === 'ready' ? engine.duration : engine.remaining(now)) / 1000) + ' 秒';
+    if (engine.duration) {
+      const seconds = Math.ceil((engine.status === 'ready' ? engine.duration : engine.remaining(now)) / 1000);
+      const text = '剩 ' + seconds + ' 秒';
+      if (clock.textContent !== text) for (const timer of [clock,compactClock]) {
+        timer.textContent = text;
+        timer.classList.toggle('clock-ending',seconds <= 5);
+      }
+    }
     if (mode === 'tug') rope.style.setProperty('--pull',(engine.pull * 8) + '%');
     for (const [i,{state,detail,cells,marker}] of scenes.entries()) {
       const {progress,lives,opened} = state;
@@ -805,6 +824,7 @@ function gameBoard(match,engine) {
         mode === 'defense' ? progress + ' / ' + engine.target + ' 波 · 防御塔 ' + state.towers + ' · 城墙 ' + lives :
         mode === 'balloon' ? progress + ' 分' + (engine.players[i].combo >= 3 ? ' · 双倍连击' : '') :
         mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' :
+        mode === 'maze' ? progress + ' / ' + engine.target + ' 路口 · 剩余 ' + lives + ' 次机会' :
         mode === 'race' ? progress + '%' : mode === 'dig' ? progress + ' / 3 宝石' :
         engine.duration ? progress + ' 分' : Object.hasOwn(totals,mode) ? progress + ' / ' + engine.target + ' ' + totals[mode] +
           (mode === 'board' && state.roll ? ' · 🎲 ' + state.roll + ' 点' : '') :
@@ -863,7 +883,7 @@ function gameBoard(match,engine) {
     return app.querySelectorAll('.side-' + side + ' .options button')[choice];
   }
   render(0);
-  return {board,render,animate};
+  return {board,render,animate,compactClock};
 }
 function battle(screen) {
   if (activeMatch?.saveKey !== saveKey() || activeMatch?.game !== game || activeMatch?.unit !== unit) {
@@ -883,6 +903,8 @@ function battle(screen) {
   const match = activeMatch;
   const mini = match.game !== 'arena';
   const engine = mini ? new SideGame(match.items,match.config,match.bot,match.game) : new Battle(match.items,match.config,match.bot);
+  const timedDuel = !!engine.duration && match.kind === 'human';
+  if (timedDuel) screen.classList.add('timed-duel');
   const scene = mini ? gameBoard(match,engine) : null;
   const {config:rules} = match;
   const {maxHp,timePerQuestion,superCharge} = rules;
@@ -977,11 +999,13 @@ function battle(screen) {
       keypad,numberInput,numberButtons,guide,superMove,question:null,phase:null};
   });
   const bar = el('header',{class:'bar battle-bar'},pauseButton,
-    el('div',null,el('strong',null,match.name),el('span',{class:'muted'},
+    timedDuel ? scene.compactClock : null,
+    el('div',{class:'battle-topic'},el('strong',null,match.name),el('span',{class:'muted'},
       ' · ' + match.topic + ' · ' + (match.isWord ? modeLabels[rules.mode] :
         numberFormat() ? mathFormats[rules.mathFormat] : '四选一'))),
     toolbar());
   const fight = el('div',{class:'battle-content'},scene?.board,
+    timedDuel ? el('p',{class:'narrow-duel-tip'},'长题可横屏并排作答。') : null,
     el('div',{class:'fight-grid' + (match.bot ? ' duel-bot' : '')},sides.map(side => side.panel)));
   screen.append(bar);
   if (!mini) screen.append(notice);
@@ -1029,7 +1053,7 @@ function battle(screen) {
             numeric ? (i === 0 ? '数字键 + Enter · W 必杀' : '小键盘 + Enter，或点输入框 · P 必杀') :
               (i === 0 ? 'A S D F · W 必杀' : 'J K L ; · P 必杀');
         }
-        const directions = game === 'maze' ? mazeChoices(engine.state[i].progress,q.answer) : null;
+        const {directions} = q;
         for (const [j,option] of ui.options.entries()) {
           option.textContent = game === 'mole' ? '🐹 ' + q.options[j] : q.options[j];
           option.className = q.mode === 'en2pic' ? 'picture' : isSubject ? 'subject-option' : '';

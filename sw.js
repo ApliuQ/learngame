@@ -1,4 +1,4 @@
-const cacheName = 'word-arena-offline-v22';
+const cacheName = 'word-arena-offline-v25';
 const scope = new URL(self.registration.scope);
 const assets = ['./', './index.html', './style.css', './icon.svg', './manifest.webmanifest',
   './src/app.js', './src/data.js', './src/engine.js', './src/storage.js', './src/audio.js', './src/practice.js',
@@ -19,13 +19,21 @@ self.addEventListener('fetch', event => {
   const optional = onDemand.includes(url.href) || ['./src/grades/','./src/learning/'].some(path =>
     url.href.startsWith(new URL(path,scope).href));
   if (!optional && !assets.some(asset => new URL(asset, scope).href === key)) return;
-  event.respondWith((async () => {
-    const cache = await caches.open(cacheName);
+  let write;
+  const response = (async () => {
     try {
       const response = await fetch(event.request);
-      if (optional && response.ok) await cache.put(key,response.clone()).catch(() => {});
+      if (optional && response.ok) {
+        const copy = response.clone();
+        write = caches.open(cacheName).then(cache => cache.put(key,copy)).catch(() => {});
+      }
       return response;
     } catch {}
-    return (await cache.match(key)) || Response.error();
-  })());
+    try {
+      const cache = await caches.open(cacheName);
+      return (await cache.match(key)) || Response.error();
+    } catch {return Response.error();}
+  })();
+  event.respondWith(response);
+  if (optional) event.waitUntil(response.then(() => write));
 });

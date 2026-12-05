@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {builtins} from '../src/data.js';
-import {SideGame, mazeChoices, mazeRoute, warmupRules} from '../src/games.js';
+import {SideGame, mazeRoute, warmupRules} from '../src/games.js';
 
 const words = builtins[0].words;
 const game = mode => {
@@ -91,20 +91,34 @@ test('飞机、钓鱼和高塔只在答对时增加成绩，并按各自目标�
   }
 });
 
-test('迷宫的正确答案指向下一个路口，答错不会移动',() => {
+test('迷宫只有答对才能走完八个路口',() => {
   const engine = game('maze');
   play(engine,0,150,false);
   assert.equal(engine.state[0].progress,0);
-  const headings = ['→ 右','↓ 下','→ 右','→ 右','↓ 下','← 左','↓ 下','→ 右'];
-  for (const [i,heading] of headings.entries()) {
-    const {answer} = engine.players[0].question;
-    const choices = mazeChoices(engine.state[0].progress,answer);
-    assert.equal(new Set(choices).size,4);
-    assert.equal(choices[answer],heading);
+  assert.equal(engine.state[0].lives,2);
+  for (let i = 0; i < mazeRoute.length - 1; i++) {
+    assert.equal(new Set(engine.players[0].question.directions).size,4);
     play(engine,0,200+i);
+    assert.equal(engine.state[0].progress,i+1);
   }
   assert.equal(engine.state[0].progress,mazeRoute.length-1);
   assert.equal(engine.summary().winner,0);
+});
+
+test('迷宫方向不泄露正确答案，三次猜错即告负',() => {
+  let seed = 4;
+  const rng = () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 2**32;
+  const engine = new SideGame(words,{timePerQuestion:0,feedbackMs:0},null,'maze',rng);
+  engine.start(100);
+  const observed = new Set();
+  for (let i = 0; i < 24; i++) {
+    const {directions,answer} = engine.nextQuestion(0);
+    observed.add(directions[answer]);
+  }
+  assert.equal(observed.size,4);
+  for (let i = 0; i < 3; i++) play(engine,0,200+i,false);
+  assert.equal(engine.state[0].progress,0);
+  assert.equal(engine.summary().winner,1);
 });
 
 test('快问快答暂停时停止计时，并按答对数决胜',() => {

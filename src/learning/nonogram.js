@@ -25,14 +25,14 @@ export function clues(grid) {
 }
 
 export function matches(candidate,expected) {
-  const same = (lines,targets) => lines.length === targets.length &&
-    lines.every((line,i) => line.join(',') === targets[i].join(','));
-  const {rows,columns} = clues(candidate);
-  return same(rows,expected.rows) && same(columns,expected.columns);
+  const actual = clues(candidate);
+  return ['rows','columns'].every(axis => actual[axis].length === expected[axis].length &&
+    matchingClues(actual[axis],expected[axis]).every(Boolean));
 }
+const matchingClues = (lines,targets) => lines.map((line,i) => line.join(',') === targets[i]?.join(','));
 
 export function mount(container,ui) {
-  const {el,button,picker,getBest,recordBest,sendSupply} = ui;
+  const {el,button,picker,getBest,recordBest,sendSupply,guardExit} = ui;
   const panel = learningSession(container,ui,() => reset('[data-pencil="fill"]'));
   let level = 'easy', board, expected, mode, attempts, done, note, cursor;
   function reset(focus) {
@@ -57,7 +57,7 @@ export function mount(container,ui) {
         (supplied ? ' 已给星图远征送出补给。' : '');
     } else {
       const actual = clues(board);
-      const count = (lines,targets) => lines.filter((line,i) => line.join(',') === targets[i].join(',')).length;
+      const count = (lines,targets) => matchingClues(lines,targets).filter(Boolean).length;
       note = '已符合 ' + count(actual.rows,expected.rows) + ' / ' + board.length + ' 行、' +
         count(actual.columns,expected.columns) + ' / ' + board[0].length + ' 列。检查剩余的连续格数。';
     }
@@ -78,8 +78,13 @@ export function mount(container,ui) {
   function draw(focus) {
     const best = getBest(level);
     const clueLabel = nums => nums.join(' ');
+    const actual = clues(board);
+    const rows = matchingClues(actual.rows,expected.rows), columns = matchingClues(actual.columns,expected.columns);
+    const clue = (scope,nums,satisfied,children) => el('th',{scope,class:satisfied ? 'clue-satisfied' : '',
+      'aria-label':clueLabel(nums) + (satisfied ? '，已符合线索' : '')},
+      children,satisfied ? el('span',{class:'clue-check','aria-hidden':true},'✓') : null);
     panel.replaceChildren(
-      el('p',null,'每串数字表示一组连续的涂黑格；两组之间至少空一格，0 表示整行或整列留空。可用叉号标记空格。'),
+      el('p',null,'每串数字表示一组连续的涂黑格；两组之间至少空一格，0 表示整行或整列留空。✓ 表示目前符合该行或列的线索。'),
       picker('难度',Object.entries(nonogramLevels).map(([id,{name}]) => [id,name]),level,value => {
         level = value; reset('select');
       }),
@@ -88,9 +93,10 @@ export function mount(container,ui) {
         button(label,() => {mode = id; draw('[data-pencil="' + id + '"]');},
           {'data-pencil':id,'aria-pressed':String(id === mode),disabled:done}))),
       el('table',{class:'nonogram-grid','aria-label':'数织棋盘'},
-        el('thead',null,el('tr',null,el('td',null),expected.columns.map(nums => el('th',{scope:'col'},nums.map(n => el('span',null,n)))))),
+        el('thead',null,el('tr',null,el('td',null),expected.columns.map((nums,i) =>
+          clue('col',nums,columns[i],nums.map(n => el('span',null,n)))))),
         el('tbody',null,board.map((cells,row) => el('tr',null,
-          el('th',{scope:'row'},clueLabel(expected.rows[row])),
+          clue('row',expected.rows[row],rows[row],clueLabel(expected.rows[row])),
           cells.map((cell,column) => el('td',null,button(cell === 'x' ? '×' : '',() => mark(row,column),{
             class:'nonogram-cell' + (cell === '#' ? ' painted' : ''),disabled:done,
             'data-pixel':row + '-' + column,tabindex:cursor === row + '-' + column ? 0 : -1,
@@ -103,5 +109,6 @@ export function mount(container,ui) {
     if (focus) panel.querySelector(focus)?.focus();
   }
   reset();
+  guardExit(() => !done && board.some(row => row.some(cell => cell !== '.')));
   return () => {};
 }

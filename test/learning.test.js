@@ -11,9 +11,19 @@ import {chapterOpen,chapters,claimMission,clearChapter,logMission,missionFor} fr
 import {circuitLevels,initialCircuit,readCircuit} from '../src/learning/circuit.js';
 import {checkChange,denominations,marketLevels,totalChange} from '../src/learning/market.js';
 import {clues,matches,nonogramLevels,runs} from '../src/learning/nonogram.js';
-import {clockLevels,dialValue,hourAngle,targetTime} from '../src/learning/clock.js';
+import {clockLevels,dialValue,hourAngle,shiftTime,targetTime} from '../src/learning/clock.js';
 import {coordinates,destination,geoLevels,latLabel,lonLabel} from '../src/learning/geography.js';
 import {practiceClock} from '../src/learning/session.js';
+
+test('逐格拨针跨过整点时向前进位或向后借位',() => {
+  for (const [hour,minute,step,expected] of [
+    [12,59,1,[1,0]],[1,0,-1,[12,59]],[11,59,1,[12,0]],[12,0,-1,[11,59]],
+    [9,58,1,[9,59]],[9,1,-1,[9,0]],[12,20,60,[1,20]],[1,20,-60,[12,20]],
+  ]) {
+    const result = shiftTime(hour,minute,step);
+    assert.deepEqual([result.hour,result.minute],expected);
+  }
+});
 
 test('练习计时不计入暂停和确认重开的时间，重开后重新计时',() => {
   let now = 0;

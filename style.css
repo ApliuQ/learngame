@@ -128,6 +128,8 @@ small,.muted { color:var(--muted); }
 .nonogram-grid th[scope="row"] { width:4rem; text-align:right; padding-right:.25rem; overflow-wrap:anywhere; }
 .nonogram-grid th[scope="col"] { vertical-align:bottom; padding-bottom:.2rem; }
 .nonogram-grid th span { display:block; }
+.nonogram-grid th.clue-satisfied { color:#8be9b3; }
+.nonogram-grid th[scope="row"] .clue-check { display:inline; margin-inline-start:.2em; }
 .nonogram-cell { display:grid; place-items:center; width:100%; min-height:0; aspect-ratio:1; padding:0; border-radius:.2rem; background:#2b3a58; color:#e3edfa; }
 .nonogram-cell.painted { background:#65dac5; border-color:#b8ffec; }
 .nonogram-cell:disabled { opacity:1; }
@@ -171,6 +173,8 @@ small,.muted { color:var(--muted); }
 .game-heading, .game-lane { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
 .game-heading span { color:#e3d5ff; }
 .game-clock { margin-inline-start:auto; color:#fde68a; }
+.game-clock.clock-ending { color:#ffc2ab; background:#612b36; border-radius:.35rem; padding-inline:.35rem; }
+.compact-clock,.narrow-duel-tip { display:none; }
 .game-lanes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
 .game-lane { padding:.45rem; min-width:0; }
 .game-progress { color:#fde68a; }
@@ -390,6 +394,21 @@ dialog::backdrop { background:#070923b8; }
   .screen-battle .bar { margin-bottom:.5rem; }
   .screen-battle .fighter { padding:.55rem; }
   .screen-battle .options button { min-height:44px; }
+}
+@media (max-width:380px) and (orientation:portrait) {
+  .timed-duel .battle-bar { position:sticky; inset-block-start:0; z-index:2; justify-content:space-between;
+    padding:.23rem 0; gap:.25rem; margin-bottom:.35rem; background:var(--page); }
+  .timed-duel .battle-topic { display:none; }
+  .timed-duel .battle-bar .tools { gap:.23rem; }
+  .timed-duel .battle-bar .tools button,.timed-duel .battle-bar > button { padding-inline:.42rem; font-size:.8rem; }
+  .timed-duel .compact-clock { display:block; margin:0; font-size:.87rem; }
+  .timed-duel .game-heading .game-clock { display:none; }
+  .timed-duel .game-board { padding:.38rem; margin-bottom:.25rem; }
+  .timed-duel .game-lane { padding:.15rem 0; }
+  .timed-duel .narrow-duel-tip { display:block; color:var(--muted); font-size:.78rem; margin-bottom:.3rem; }
+  .timed-duel .fighter-header .hero-art,.timed-duel .fighter-meta > span { display:none; }
+  .timed-duel .fighter .prompt { min-height:3rem; }
+  .timed-duel .options button { min-height:44px; }
 }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { transition:none !important; }
