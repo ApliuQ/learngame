@@ -4,7 +4,7 @@ import {allLists, badges, dayKey, deleteList, exportLists, fundAtlas, getBestSco
   importLists, parseWords, putSettings, recordLearningBest, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, explainQuestion, mathFormats, practiceSummary, questionKey, usesNumbers} from './practice.js';
-import {boardRoute, games, SideGame, mazeChoices, mazeRoute, snakeRoute, warmupRules} from './games.js';
+import {boardRoute, games, SideGame, mazeRoute, snakeRoute, warmupRules} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
 import {portrait} from './portraits.js';
 
@@ -327,13 +327,17 @@ function learning(screen) {
   const panel = el('section',{class:'panel ' + style},'正在加载' + name + '…');
   screen.append(panel);
   const token = revision;
+  const failed = () => {
+    if (token === revision) panel.replaceChildren(el('p',{role:'status'},'无法加载' + name + '。'),
+      button('重新加载页面',() => location.reload()));
+  };
+  const timer = setTimeout(failed,12000);
+  dispose = () => clearTimeout(timer);
   load().then(({mount}) => {
     if (token !== revision) return;
     dispose = mount(panel,{el,button,picker,sendSupply:() => fundAtlas('learning.' + id),getBest:level => getLearningBest(id,level),
       recordBest:(level,score) => recordLearningBest(id,level,score)});
-  }).catch(() => {
-    if (token === revision) panel.replaceChildren('无法加载' + name + '。',button('重试',paint));
-  });
+  }).catch(failed).finally(() => clearTimeout(timer));
 }
 function classroom(screen) {
   screen.append(header(arenaName() + ' · 课堂模式'));
@@ -805,6 +809,7 @@ function gameBoard(match,engine) {
         mode === 'defense' ? progress + ' / ' + engine.target + ' 波 · 防御塔 ' + state.towers + ' · 城墙 ' + lives :
         mode === 'balloon' ? progress + ' 分' + (engine.players[i].combo >= 3 ? ' · 双倍连击' : '') :
         mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' :
+        mode === 'maze' ? progress + ' / ' + engine.target + ' 路口 · 剩余 ' + lives + ' 次机会' :
         mode === 'race' ? progress + '%' : mode === 'dig' ? progress + ' / 3 宝石' :
         engine.duration ? progress + ' 分' : Object.hasOwn(totals,mode) ? progress + ' / ' + engine.target + ' ' + totals[mode] +
           (mode === 'board' && state.roll ? ' · 🎲 ' + state.roll + ' 点' : '') :
@@ -1029,7 +1034,7 @@ function battle(screen) {
             numeric ? (i === 0 ? '数字键 + Enter · W 必杀' : '小键盘 + Enter，或点输入框 · P 必杀') :
               (i === 0 ? 'A S D F · W 必杀' : 'J K L ; · P 必杀');
         }
-        const directions = game === 'maze' ? mazeChoices(engine.state[i].progress,q.answer) : null;
+        const {directions} = q;
         for (const [j,option] of ui.options.entries()) {
           option.textContent = game === 'mole' ? '🐹 ' + q.options[j] : q.options[j];
           option.className = q.mode === 'en2pic' ? 'picture' : isSubject ? 'subject-option' : '';

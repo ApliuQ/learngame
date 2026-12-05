@@ -19,10 +19,11 @@ export const clockLevels = {
 };
 const wrap = (number,max) => ((number % max) + max) % max;
 const minuteText = minute => String(minute).padStart(2,'0');
-export function targetTime({hour,minute,elapsed = 0}) {
-  const total = hour * 60 + minute + elapsed;
-  return {hour:Math.floor(total / 60) % 12 || 12,minute:total % 60};
+export function shiftTime(hour,minute,step) {
+  const total = wrap(hour * 60 + minute + step,720);
+  return {hour:Math.floor(total / 60) || 12,minute:total % 60};
 }
+export const targetTime = ({hour,minute,elapsed = 0}) => shiftTime(hour,minute,elapsed);
 export function dialValue(x,y,steps) {
   return wrap(Math.round(Math.atan2(x,-y) / (Math.PI * 2) * steps),steps);
 }
@@ -40,8 +41,7 @@ export function mount(container,ui) {
     hour = 12; minute = 0; hand = 'hour'; feedback = ''; accepted = false;
   }
   function adjust(step,focus) {
-    if (hand === 'hour') hour = wrap(hour + step,12) || 12;
-    else minute = wrap(minute + step,60);
+    ({hour,minute} = shiftTime(hour,minute,hand === 'hour' ? step * 60 : step));
     feedback = '';
     draw(focus);
   }
@@ -81,7 +81,7 @@ export function mount(container,ui) {
   function draw(focus) {
     const {orders} = clockLevels[level], order = orders[index], best = getBest(level);
     panel.replaceChildren(
-      el('p',null,'先选时针或分针，再点击表盘定位，也可用加减按钮或聚焦表盘后按方向键调整。'),
+      el('p',null,'先选时针或分针，再点表盘直接定位。也可用加减按钮或方向键逐格拨动，分针拨过整点会带动时针。'),
       picker('难度',Object.entries(clockLevels).map(([id,item]) => [id,item.name]),level,value => {
         level = value; start('select');
       }),

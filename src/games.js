@@ -8,7 +8,7 @@ export const games = {
   mole:{name:'打地鼠',icon:'🐹',rule:'在局时内点中正确的地鼠得分（默认 45 秒）'},
   race:{name:'赛车',icon:'🏎️',rule:'答对加速，先到终点获胜'},
   shoot:{name:'飞机射击',icon:'✈️',rule:'选中正确目标开火，击落六架得胜'},
-  maze:{name:'迷宫寻路',icon:'🧭',rule:'在每个路口选择带正确答案的方向，走到出口'},
+  maze:{name:'迷宫寻路',icon:'🧭',rule:'方向每题打乱，答对才前进；答错或超时损失一次机会'},
   stack:{name:'叠高塔',icon:'🧱',rule:'答对加一层，答错塔身摇晃，先叠满八层获胜'},
   fish:{name:'钓鱼',icon:'🎣',rule:'钓起带正确答案的鱼，先钓满五条获胜'},
   blitz:{name:'限时快问快答',icon:'⚡',rule:'在局时内每答对一题得一分（默认 30 秒）'},
@@ -25,16 +25,7 @@ export const mazeRoute = [[0,0],[1,0],[1,1],[2,1],[3,1],[3,2],[2,2],[2,3],[3,3]]
 export const snakeRoute = [0,1,2,3,7,11,15,14,13,12,8,4];
 export const boardRoute = [[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[4,2],[4,3],[4,4],
   [3,4],[2,4],[1,4],[0,4],[0,3],[0,2],[0,1]];
-const mazeDirections = [
-  {dx:0,dy:-1,label:'↑ 上'},{dx:1,dy:0,label:'→ 右'},
-  {dx:0,dy:1,label:'↓ 下'},{dx:-1,dy:0,label:'← 左'},
-];
-export function mazeChoices(progress,answer) {
-  const [x,y] = mazeRoute[progress];
-  const [nx,ny] = mazeRoute[progress + 1] ?? mazeRoute[progress];
-  const exit = mazeDirections.findIndex(({dx,dy}) => x + dx === nx && y + dy === ny);
-  return Array.from({length:4},(_,i) => mazeDirections[(i - answer + Math.max(exit,0) + 4) % 4].label);
-}
+const mazeDirections = ['↑ 上','→ 右','↓ 下','← 左'];
 
 const shuffle = (n,rng) => {
   const cells = Array.from({length:n},(_,i) => i);
@@ -79,6 +70,9 @@ export class SideGame extends Battle {
     return super.answer(side,choice,now);
   }
   nextQuestion(side) {
+    if (this.mode === 'maze') {
+      return {...super.nextQuestion(side),directions:shuffle(mazeDirections.length,this.rng).map(i => mazeDirections[i])};
+    }
     if (this.mode !== 'match') return super.nextQuestion(side);
     const state = this.state[side];
     if (!state.pairs || state.pairIndex === state.pairs.length) {
@@ -141,7 +135,7 @@ export class SideGame extends Battle {
   }
   onMiss(side,timeout) {
     const state = this.state[side];
-    if (this.mode === 'jump' && --state.lives === 0) this.finish(1 - side);
+    if ((this.mode === 'jump' || this.mode === 'maze') && --state.lives === 0) this.finish(1 - side);
     if (this.mode === 'snake') state.progress = Math.max(0,state.progress - 1);
     if (this.mode === 'runner') state.progress = Math.max(state.checkpoint,state.progress - 1);
     if (this.mode === 'defense') {
@@ -159,7 +153,7 @@ export class SideGame extends Battle {
   summary() {
     const summary = super.summary();
     summary.players = summary.players.map((player,i) => ({...player,
-      hp:this.mode === 'jump' ? Math.round(this.config.maxHp * this.state[i].lives / 3) : player.hp,
+      hp:['jump','maze'].includes(this.mode) ? Math.round(this.config.maxHp * this.state[i].lives / 3) : player.hp,
       progress:this.mode === 'tug' ? Math.max(0,i === 0 ? -this.pull : this.pull) : this.state[i].progress}));
     return summary;
   }

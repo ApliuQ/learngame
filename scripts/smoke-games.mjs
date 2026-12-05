@@ -245,6 +245,40 @@ async function checkTwentyFour(name,cdp) {
   console.log(name + ' · 24：三档通关、错算、撤销、暂停、重开、返回、重载存档正常');
 }
 
+async function checkLearningLoads({send,evaluate,wait}) {
+  await send('Page.navigate',{url:origin + '/?learning-loads#home'});
+  await wait(() => navigator.serviceWorker.controller && document.querySelector('[data-learning="24"]'));
+  const deadline = () => document.querySelector('.make-cards,.pizza-art');
+  for (let i = 0; i < 12; i++) {
+    const id = i % 2 ? 'pizza' : '24';
+    await evaluate(id => document.querySelector('[data-learning="' + id + '"]').click(),id);
+    await wait(deadline);
+    assert.equal(await evaluate(() => !!document.querySelector('.pizza-art')),id === 'pizza');
+    await evaluate(() => document.querySelector('.screen-learning header button').click());
+  }
+  const modules = ['/src/learning/twenty-four.js','/src/learning/fraction-pizza.js','/src/learning/session.js'];
+  await send('Runtime.evaluate',{expression:`Promise.all(${JSON.stringify(modules)}.map(async path => {
+    for (let i = 0; i < 100; i++) {
+      if (await caches.match(path)) return;
+      await new Promise(resolve => setTimeout(resolve,50));
+    }
+    throw Error('按需缓存缺少 ' + path);
+  }))`,awaitPromise:true}).then(result => assert.equal(result.exceptionDetails,undefined));
+  await send('Network.enable');
+  const offline = {offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1};
+  await send('Network.emulateNetworkConditions',offline);
+  try {
+    for (const id of ['24','pizza']) {
+      await send('Page.navigate',{url:origin + '/?learning-offline=' + id + '#learning?play=' + id});
+      await wait(() => document.querySelector('.learning-session-body .game-best'));
+      assert.equal(await evaluate(() => !!document.querySelector('.pizza-art')),id === 'pizza');
+    }
+  } finally {
+    await send('Network.emulateNetworkConditions',{...offline,offline:false});
+  }
+  console.log('desktop · learning-loads：Service Worker 接管后交替打开 12 次，两款游戏均可离线重新加载');
+}
+
 async function checkPizza(name,cdp) {
   const {send,evaluate,wait} = cdp;
   const {use,level} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
@@ -775,6 +809,23 @@ async function checkClock(name,cdp) {
   };
   const click = selector => evaluate(selector => document.querySelector(selector).click(),selector);
   const time = () => document.querySelector('.clock-adjust strong').textContent;
+  const boundary = async (selector,expected) => {
+    await use(selector,method);
+    assert.equal(await evaluate(time),expected);
+  };
+  await use('[data-clock-hand="minute"]',method);
+  await boundary('[data-clock-less]','11:59');
+  await boundary('[data-clock-more]','12:00');
+  await use('[data-clock-hand="hour"]',method);
+  await boundary('[data-clock-more]','1:00');
+  await use('[data-clock-hand="minute"]',method);
+  await boundary('[data-clock-less]','12:59');
+  await evaluate(() => document.querySelector('.clock-face').focus());
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight'});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowRight',code:'ArrowRight'});
+  assert.equal(await evaluate(time),'1:00');
+  await use('[data-clock-hand="hour"]',method);
+  await boundary('[data-clock-less]','12:00');
   await use('[data-clock-more]',method);
   await use('[data-clock-check]',method);
   assert.match(await evaluate(() => document.querySelector('.clock-status').textContent),/时针不对/);
@@ -818,7 +869,7 @@ async function checkClock(name,cdp) {
           const delta = value > range / 2 ? value - range : value;
           for (let i = 0; i < Math.abs(delta); i++) await use(delta > 0 ? '[data-clock-more]' : '[data-clock-less]',method);
         };
-        await adjust(hour % 12,12);
+        await adjust((hour + (minute > 30 ? 1 : 0)) % 12,12);
         await use('[data-clock-hand="minute"]',method);
         await adjust(minute,60);
       }
@@ -940,6 +991,8 @@ async function check(name,[width,height,mobile],browser) {
       };
       assert.ok(await perform(0,false,'keyboard'));
       await wait(() => document.querySelector('.side-0 .explanation')?.textContent);
+      if (mode === 'maze') assert.match(await evaluate(() => document.querySelector('.game-lane .game-progress').textContent),
+        /0 \/ 8 路口 · 剩余 2 次机会/);
       const {use} = practiceControls(cdp);
       const controlMethod = name === 'phone' ? 'touch' : 'keyboard';
       await use('.battle-bar > button:first-child',controlMethod);
@@ -1023,6 +1076,10 @@ async function check(name,[width,height,mobile],browser) {
     if (!only || pizzaOnly) {
       mode = 'pizza';
       await checkPizza(name,cdp);
+    }
+    if ((!only || pizzaOnly) && name === 'desktop') {
+      mode = 'learning-loads';
+      await checkLearningLoads(cdp);
     }
     if (!only || atlasOnly) {
       mode = 'atlas';
