@@ -86,10 +86,11 @@ test('低年级音乐和体育题库包含至少百题，覆盖乐理、技能�
   }
 });
 
-test('三年级语文和科学各有至少百题，覆盖阅读表达与现象观察',async () => {
+test('三年级补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['chinese','标点与对话','“你准备好了吗”的句末','问号'],
     ['science','有趣的磁铁','条形磁铁的两个北极相互靠近后分开','同名磁极相斥'],
+    ['civics','安全记心上','发现户外积水旁有破损电线','离开积水和电线，告诉成人来处理'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(3,subject);
