@@ -181,15 +181,19 @@ small,.muted { color:var(--muted); }
 .game-field { position:relative; width:100%; min-width:0; min-height:2.35rem; border-radius:.45rem; }
 .game-marker { position:absolute; left:var(--position,0%); top:0; font-size:1.35rem; transform:translateX(calc(-1 * var(--position,0%))); transition:left .35s,transform .35s; }
 .game-jump .game-field { display:flex; align-items:end; justify-content:space-between; color:#77d6ae; font-size:clamp(.5rem,1.1vw,1rem); }
+.game-jump .jump-landing { color:#fff1a0; outline:1px solid currentColor; border-radius:.15rem; }
 .game-dig .game-field { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.25rem; }
 .game-dig .game-field span { text-align:center; background:#725339; border-radius:.22rem; }
 .game-dig .game-field .dug { background:#483048; animation:uncover .28s ease-out; }
 .game-race .game-field { background:repeating-linear-gradient(90deg,#362e4c 0 12%,#817783 12% 14%); border-block:2px solid #f9d987; }
 .game-race .game-field::after { position:absolute; right:0; bottom:0; content:'🏁'; }
+.game-race .race-boost { filter:drop-shadow(.2rem 0 .25rem #ffac59); }
 .game-marker { z-index:1; }
 .game-rope { position:relative; margin:.9rem auto .2rem; width:85%; height:.8rem; border-radius:2rem; background:repeating-linear-gradient(135deg,#d6a369 0 8px,#916a46 8px 16px); }
 .game-rope span { position:absolute; left:calc(50% + var(--pull,0%)); top:-.85rem; transition:left .3s; }
 .game-rope::after { content:''; position:absolute; left:50%; height:.8rem; border-left:2px dashed #fff; }
+.game-rope.rope-highlight span { filter:drop-shadow(0 0 .45rem #ffdf83); scale:1.25; }
+.rope-status { display:block; color:#fde68a; text-align:center; font-size:.9rem; }
 .mole-options button:not(:disabled) { animation:uncover .32s ease-out; }
 .game-maze .game-field { display:grid; grid-template-columns:repeat(4,1fr); gap:.18rem; max-width:9rem; background:#302b44; padding:.25rem; }
 .game-maze .game-field span { height:.8rem; border-radius:.16rem; background:#4b425b; }
