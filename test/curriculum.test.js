@@ -475,6 +475,16 @@ test('高一美术和艺术各有至少百题，区分作品鉴赏与综合艺�
   }
 });
 
+test('高一体育与健康有至少百题，涵盖运动技能与安全',async () => {
+  const {items,units} = await loadCurriculum(10,'pe');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('比赛战术的制订与运用'));
+  assert.equal(items.find(item => item.topic === '运动强度的监测' && item.prompt ===
+    '选符合所述监测需要的记录方法：想知道一次持续练习时是否还能说完整句子')?.answer,
+    '在不影响安全的情况下进行交谈测试');
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
