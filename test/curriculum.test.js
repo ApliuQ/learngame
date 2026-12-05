@@ -169,6 +169,14 @@ test('五年级语文有至少百题，覆盖说明文与人物描写等主题',
     '选括号内主要使用的说明方法：松鼠的尾巴张开时（像一把毛茸茸的小伞）')?.answer,'打比方');
 });
 
+test('五年级道德与法治有至少百题，覆盖公共生活与历史主题',async () => {
+  const {items,units} = await loadCurriculum(5,'civics');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('改革开放展宏图'));
+  assert.equal(items.find(item => item.topic === '我们的公共生活' && item.prompt ===
+    '选能满足所述需要的公共设施：让视障人士通过脚下的触感辨认通行方向')?.answer,'盲道');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
