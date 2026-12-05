@@ -288,6 +288,7 @@ test('八年级补编题库各有至少百题，覆盖本年级核心主题',asy
     ['pe','丰富多彩的中华传统体育','在规定距离外把箭投向壶口','投壶'],
     ['japanese','文化传承·汉字','書道','しょどう'],
     ['film','给运动插上数字翅膀','希望观众看清投掷物飞过的路径','在重放画面叠加轨迹线'],
+    ['drama','打开剧本的钥匙','告诉演员某句说完后要慢慢坐下','舞台动作提示'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(8,subject);
