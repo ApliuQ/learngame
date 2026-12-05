@@ -6,6 +6,8 @@ import {games} from '../src/games.js';
 import {tangramLevels} from '../src/learning/tangram-levels.js';
 import {rhythmLevels} from '../src/learning/rhythm-charts.js';
 import {schedule} from '../src/learning/rhythm-timing.js';
+import {foodWebLevels} from '../src/learning/food-web-levels.js';
+import {traceFood} from '../src/learning/food-web-rules.js';
 
 const origin = process.env.SITE_URL ?? 'http://localhost:5173';
 const chrome = process.env.CHROME_URL ?? 'http://localhost:9335';
@@ -28,6 +30,7 @@ const elementsOnly = only === 'elements';
 const typingOnly = only === 'typing';
 const tangramOnly = only === 'tangram';
 const rhythmOnly = only === 'rhythm';
+const foodWebOnly = only === 'food-web';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
@@ -35,7 +38,7 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -1399,6 +1402,67 @@ async function checkRhythm(name,cdp,browser,browserContextId,targetId) {
   console.log(name + ' · rhythm：三档九条邮路通关、有效投递、失败重试、暂停、重开和存档正常');
 }
 
+async function checkFoodWeb(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const pick = id => use('[data-food-node="' + id + '"]',method);
+  const connectEdge = async ([from,to]) => {await pick(from); await pick(to);};
+  const check = () => use('[data-food-check]',method);
+  const status = () => document.querySelector('.food-panel .learning-session-body [role="status"]')?.textContent;
+  await send('Page.navigate',{url:origin + '/?food-web#learning?play=food-web'});
+  await wait(() => document.querySelector('[data-food-heading]'));
+  await connectEdge(['hopper','grass']);
+  assert.match(await evaluate(status),/方向反了/);
+  await connectEdge(['grass','hopper']);
+  await use('[data-session-pause]',method);
+  assert.equal(await evaluate(() => document.querySelector('.learning-session-body').hidden),true);
+  await use('[data-session-resume]',method);
+  assert.equal(await evaluate(() => document.querySelectorAll('.food-route').length),1);
+  await use('[data-food-remove="0"]',method);
+  assert.equal(await evaluate(() => document.querySelectorAll('.food-route').length),0);
+  await use('[data-session-restart]',method);
+  await use('[data-session-confirm]',method);
+  for (const [id,{sites}] of Object.entries(foodWebLevels)) {
+    if (id !== 'easy') await level(id);
+    for (const [position,site] of sites.entries()) {
+      const all = site.nodes.flatMap(({id,foods}) => foods.map(food => [food,id]));
+      let backup;
+      if (site.remove) {
+        const reachable = traceFood(site,all,site.remove);
+        backup = all.find(([from,to]) => to === site.protect && reachable.has(from));
+      }
+      for (const edge of all) if (edge !== backup) await connectEdge(edge);
+      await check();
+      if (backup) {
+        assert.match(await evaluate(status),/先预测/);
+        await use('[data-food-predict="no"]',method);
+        assert.match(await evaluate(status),/已撤去/);
+        await check();
+        assert.match(await evaluate(status),/暂无可达食物/);
+        await connectEdge(backup);
+        assert.ok(await evaluate(() => document.querySelector('.food-broken') &&
+          document.querySelector('[data-food-state="removed"] button').disabled));
+        if (position === 0) {
+          await evaluate(() => document.querySelector('.food-cards').scrollIntoView({block:'start'}));
+          const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+          await writeFile(resolve(output,'food-web-' + name + '.png'),Buffer.from(data,'base64'));
+        }
+        await check();
+      }
+      assert.match(await evaluate(status),/食物网接通|仍能沿箭头获得能量/);
+      assert.ok(await evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await use('[data-food-next]',method);
+    }
+    assert.match(await evaluate(status),new RegExp('失误 ' + (id === 'hard' ? 3 : 0) + ' 次'));
+    await checkPracticeReturn(cdp,use,method,'food-web');
+  }
+  await evaluate(() => {window.beforeFoodReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeFoodReload && document.querySelector('.food-panel .game-best')?.textContent),/失误 0 次/);
+  console.log(name + ' · food-web：三档九站、方向纠错、拆线、食物中断、暂停与存档正常');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -2028,6 +2092,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'rhythm';
       await checkRhythm(name,cdp,browser,browserContextId,targetId);
     }
+    if (!only || foodWebOnly) {
+      mode = 'food-web';
+      await checkFoodWeb(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -2065,6 +2133,7 @@ try {
   if (!only || typingOnly) console.log('Chrome：键盘抄录站覆盖 ' + selected.length + ' 种尺寸');
   if (!only || tangramOnly) console.log('Chrome：七巧板图坊覆盖 ' + selected.length + ' 种尺寸');
   if (!only || rhythmOnly) console.log('Chrome：节拍邮差覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || foodWebOnly) console.log('Chrome：生态接力站覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }
