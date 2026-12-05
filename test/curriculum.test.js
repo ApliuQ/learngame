@@ -46,6 +46,21 @@ test('二年级数学保留两位数加减并在后段加入表内乘除',async 
   assert.deepEqual(new Set(later.items.map(item => item.operation)),new Set(['+','−','×','÷']));
 });
 
+test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
+  for (const [subject,start] of [['physics',8],['chemistry',9]]) {
+    for (let grade = start; grade <= 12; grade++) {
+      const {units,items} = await loadCurriculum(grade,subject);
+      assert.ok(units.length >= 4);
+      assert.ok(items.length >= 100);
+      assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+    }
+  }
+  const {items:physics} = await loadCurriculum(8,'physics');
+  assert.equal(physics.find(item => item.id === 'physics:光现象:0').answer,'75 °');
+  const {items:chemistry} = await loadCurriculum(11,'chemistry');
+  assert.equal(chemistry.find(item => item.id === 'chemistry:水溶液中的离子反应与平衡:0').answer,'5 mL');
+});
+
 test('二年级旧存档迁移，不与别的年级或学科串档，平局单独统计',async () => {
   const {items:[word]} = await loadGrade(2).then(pack => pack.chinese);
   const bot = {id:'test'};

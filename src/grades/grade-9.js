@@ -1,7 +1,9 @@
 import {defineGrade} from './builder.js';
 import {mathBank} from './math.js';
+import {extendPhysics} from './physics.js';
+import {extendChemistry} from './chemistry.js';
 
-export default defineGrade(9,{
+export default extendChemistry(9,extendPhysics(9,defineGrade(9,{
   chinese:[["议论性文本","选对应概念","文章中心主张|论点;用来支持主张的事实和道理|论据;用证据说明为何主张成立的过程|论证;揭示对方主张或证据的问题|反驳","选最贴切的说明"]],
   word:[
     ["Learning and cultures","选中文意思","tradition|传统;celebrate|庆祝;review|复习;pronunciation|发音;respect|尊重;custom|习俗","选英文词汇"],
@@ -23,4 +25,4 @@ export default defineGrade(9,{
   film:[["声画关系","选视听术语","人物嘴唇动作与其说话声一致|同步声;在画面外评价或讲述故事的声音|旁白;营造空间真实感的风声、车声|环境声;为画面烘托气氛的音乐|配乐","选对应描述"]],
   drama:[["角色和冲突","选正确术语","剧中人物为达成某件事展开行动|角色目标;两个人的意图不能同时达成|矛盾冲突;一个人自述内心感受|独白;组织台上人物移动和队形|舞台调度","选对应说明"]],
   dance:[["动作编创","选对应结构方法","全体同时用相同节奏完成同一动作|齐动;后一组间隔几拍加入相同动作|卡农;同一小段动作按规律多次出现|重复;两段力量和空间方向明显不同|对比","选用这个方法的例子"]],
-},{math:mathBank(9)});
+},{math:mathBank(9)})));

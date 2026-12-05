@@ -1,7 +1,9 @@
 import {defineGrade} from './builder.js';
 import {mathBank} from './math.js';
+import {extendPhysics} from './physics.js';
+import {extendChemistry} from './chemistry.js';
 
-export default defineGrade(11,{
+export default extendChemistry(11,extendPhysics(11,defineGrade(11,{
   chinese:[["思辨性阅读与表达","选择与描述对应的选项","先承认部分观点再指出不足|辩证分析;用单个不典型事件推断全体|以偏概全;引用有出处的事实支持主张|引证;分别讨论观点在不同条件下是否成立|限定条件","选择最符合的描述"]],
   word:[
     ["Science and scientists","选中文意思","research|研究;evidence|证据;theory|理论;discover|发现;experiment|实验","选择对应的词语"],
@@ -24,4 +26,4 @@ export default defineGrade(11,{
   pe:[["球类专项","选择与描述对应的选项","篮球防守把身体放在进攻者与球篮之间|防守站位;排球拦住靠近网的扣球|拦网;乒乓球拍面控制球自上而下旋转|下旋球;羽毛球把球击至对方后场且弧线较高|高远球","选择最符合的描述"]],
   russian:[["交通与出行","选中文意思","поезд|火车;самолёт|飞机;станция|车站;билет|车票;автобус|公共汽车","选择对应的词语"]],
   japanese:[["时间与频率","选中文意思","たいてい|通常;毎日（まいにち）|每天;時々（ときどき）|有时;週末（しゅうまつ）|周末;来月（らいげつ）|下个月","选择对应的词语"]],
-},{math:mathBank(11)});
+},{math:mathBank(11)})));

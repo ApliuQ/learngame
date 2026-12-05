@@ -1,7 +1,8 @@
 import {defineGrade} from './builder.js';
 import {mathBank} from './math.js';
+import {extendPhysics} from './physics.js';
 
-export default defineGrade(8,{
+export default extendPhysics(8,defineGrade(8,{
   chinese:[["说明文","选择对应的说明方法","桥宽约九米|列数字;以赵州桥为例介绍石拱桥|举例子;这种塔的高度相当于两座楼叠在一起|作比较;桥洞像一轮半月|打比方","选该方法的例子"]],
   word:[
     ["School and communication","选中文意思","advice|建议;conversation|交谈;dictionary|词典;practice|练习;improve|改善;understand|理解","选英文词汇"],
@@ -24,4 +25,4 @@ export default defineGrade(8,{
   film:[["镜头与景别","选对应景别","展示整条街和人物所处位置|远景;完整看清站立人物的全身|全景;拍到人物胸口以上|近景;画面只聚焦手表的指针|特写","点选对应表现"]],
   drama:[["表演与舞台","选对应舞台术语","人物说的话|台词;戏开始前指导演员对台词和动作的准备过程|排练;演出所用的手提箱、雨伞等|道具;舞台后方帮助交代环境的布景|幕景","选术语相应的说明"]],
   dance:[["舞蹈动作空间","选对应空间要素","动作沿着圆形路线移动|轨迹;演员面朝观众位置的左侧|朝向;从蹲姿转为伸臂踮脚|高低层次;由舞台中央向右后角移去|移动方向","选最符合的示例"]],
-},{math:mathBank(8)});
+},{math:mathBank(8)}));
