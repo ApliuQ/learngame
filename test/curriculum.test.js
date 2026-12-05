@@ -46,6 +46,16 @@ test('二年级数学保留两位数加减并在后段加入表内乘除',async 
   assert.deepEqual(new Set(later.items.map(item => item.operation)),new Set(['+','−','×','÷']));
 });
 
+test('一年级语文包含按识字课文组织的拼音和汉字结构练习',async () => {
+  const {units,items} = await loadCurriculum(1,'chinese');
+  assert.ok(items.length >= 100);
+  for (const unit of ['金木水火土','口耳目手足','日月山川','四季','日月明'])
+    assert.ok(units.includes(unit),unit);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  const compose = items.find(item => item.prompt.endsWith('左边日，右边月'));
+  assert.equal(compose.answer,'明');
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
