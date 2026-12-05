@@ -193,6 +193,19 @@ test('五年级美术有至少百题，覆盖印章、书籍和数字图像设�
     '选印章术语与线索的正确对应：文字刻成凸起，盖印后字呈红色')?.answer,'朱文');
 });
 
+test('五年级体育与健康和学生读本各有至少百题，覆盖教材主题',async () => {
+  const samples = [
+    ['pe','中华传统健身方法','选与描述相符的传统体育活动：模仿虎、鹿、熊、猿、鸟的动作编成一套练习','五禽戏'],
+    ['reader','做友谊的小使者','选能帮助两地同学相互了解的行动：对方分享了一个自己不了解的节日','请对方介绍节日的来历和家中怎样过节'],
+  ];
+  for (const [subject,topic,prompt,answer] of samples) {
+    const {items,units} = await loadCurriculum(5,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
