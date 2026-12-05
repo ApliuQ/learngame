@@ -23,6 +23,37 @@ import {boardSize,placementError,silhouette,tileCells,traceSilhouette,vertices} 
 import {tangramLevels} from '../src/learning/tangram-levels.js';
 import {rhythmLevels} from '../src/learning/rhythm-charts.js';
 import {RhythmTake,RhythmTransport,schedule} from '../src/learning/rhythm-timing.js';
+import {foodWebLevels} from '../src/learning/food-web-levels.js';
+import {checkWeb,linkIssue,traceFood} from '../src/learning/food-web-rules.js';
+
+test('九个生态站的食物网可接通，中断只沿失去来源的路径传递',() => {
+  for (const {sites} of Object.values(foodWebLevels)) {
+    assert.equal(sites.length,3);
+    for (const site of sites) {
+      const {nodes,remove,protect,double} = site;
+      const all = nodes.flatMap(({id,foods}) => foods.map(food => [food,id]));
+      for (const [from,to] of all) {
+        assert.equal(linkIssue(site,[],from,to),null);
+        assert.equal(linkIssue(site,[],to,from),'backward');
+        assert.equal(linkIssue(site,all,from,to),'duplicate');
+        assert.equal(linkIssue(site,[],from,from),'self');
+      }
+      assert.equal(checkWeb(site,[]).passed,false);
+      assert.equal(checkWeb(site,all).passed,true);
+      if (double) assert.equal(checkWeb(site,all.filter(([,to],i) => i !== all.findIndex(([,target]) => target === double))).passed,false);
+      if (!remove) continue;
+      const fed = traceFood(site,all,remove);
+      const backup = all.find(([from,to]) => to === protect && fed.has(from));
+      assert.ok(backup);
+      assert.ok(!fed.has(remove));
+      assert.ok(nodes.filter(node => node.foods.includes(remove)).every(node => !fed.has(node.id)));
+      const partial = all.filter(edge => edge !== backup);
+      assert.equal(checkWeb(site,partial).passed,true);
+      assert.equal(checkWeb(site,partial,true).passed,false);
+      assert.equal(checkWeb(site,all,true).passed,true);
+    }
+  }
+});
 
 test('节拍路线的拍点、偏早偏晚、休止与通过条件按时间判定',() => {
   for (const {charts} of Object.values(rhythmLevels)) {
