@@ -223,6 +223,14 @@ test('六年级语文有至少百题，涵盖小说阅读与梗概写作',async 
     '用一句话概括追赶过程，保留结果');
 });
 
+test('六年级道德与法治有至少百题，覆盖国家机构和未成年人保护',async () => {
+  const {items,units} = await loadCurriculum(6,'civics');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('未成年人需特殊保护'));
+  assert.equal(items.find(item => item.topic === '了解国家机构' && item.prompt ===
+    '选依法承担这一职责的国家机关：依法审理案件，作出判决或裁定')?.answer,'人民法院');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
