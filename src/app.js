@@ -4,7 +4,7 @@ import {allLists, badges, dayKey, deleteList, exportLists, fundAtlas, getArenaSe
   importLists, parseWords, putArenaSession, putSettings, recordLearningBest, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, explainQuestion, mathFormats, practiceSummary, questionKey, usesNumbers} from './practice.js';
-import {boardEffect, boardRoute, games, SideGame, mazeBranch, mazeRoute, snakeRoute, warmupRules} from './games.js';
+import {boardEffect, boardRoute, games, SideGame, mazeBranch, mazeRoute, warmupRules} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
 import {portrait} from './portraits.js';
 
@@ -542,7 +542,9 @@ function setup(screen) {
       drawOpponent();
     });
     if (!computer) {
-      opponent.replaceChildren(filters,selectHero('玩家二',settings.hero2,hero2 => store({hero2})),
+      opponent.replaceChildren(filters,game === 'arena' ? picker('双人作答方式',
+        [['parallel','同屏同时作答'],['turns','轮流作答（适合共用手机）']],settings.turnBased ? 'turns' : 'parallel',
+        value => store({turnBased:value === 'turns'})) : null,selectHero('玩家二',settings.hero2,hero2 => store({hero2})),
         textField('玩家二昵称',settings.name2,name2 => store({name2}),{maxlength:14}));
       return;
     }
@@ -551,7 +553,9 @@ function setup(screen) {
     opponent.replaceChildren(filters,el('div',{class:'panel'},el('h2',null,'电脑 · ' + hero.name),heroArt(hero),
       button('换一个',() => {chooseBot(); drawOpponent();}),
       el('div',{class:'difficulty'},difficulties.map(item => {
-        return button([el('strong',null,item.name),el('span',null,item.description),el('small',null,recordLine(records[item.id]))],
+        return button([el('strong',null,item.name),el('span',null,item.description),
+          el('small',null,'通常 ' + item.minMs / 1000 + '–' + item.maxMs / 1000 + ' 秒 · 约 ' + pct(item.accuracy) + ' 答对'),
+          el('small',null,recordLine(records[item.id]))],
           () => {store({difficulty:item.id}); drawOpponent();},{class:item.id === settings.difficulty ? 'selected' : ''});
       }))));
   }
@@ -579,6 +583,7 @@ function createMatch(list, kind, bot, hero2, name2, level, bank, daily, legacyIt
     topic:bank ? bank.units.slice(0,2).join(' · ') : isWord ? list.name : contents(level),heroes:[heroFor(settings.hero1),heroFor(hero2)],
     names:[settings.name1 || '玩家一',name2 || '玩家二'],
     config:{...settings.config,arena,curriculum:!!bank,mathFormat:numberFormat() ? settings.mathFormat : 'choice',
+      turnBased:game === 'arena' && kind === 'human' && settings.turnBased,
       ...(kind === 'campaign' ? {speakInBattle:false} : {}),
       ...(daily ? {timePerQuestion:8,questionLimit:20,roundSeconds:0} : {}),
       ...(kind === 'warmup' ? warmupRules : {})}};
@@ -677,6 +682,8 @@ function levels(screen) {
   });
   const map = el('section',{class:'panel campaign-map','aria-label':'关卡地图'},
     el('h2',null,'关卡地图'),
+    el('p',{class:'muted'},'打赢电脑即可过关。正确率达到 90%，且剩余生命至少一半，可获三星。'),
+    !progress.stars[progress.unlocked] ? el('p',{class:'level-next'},'下一站：第 ' + progress.unlocked + ' 关') : null,
     el('nav',{class:'chapter-picker','aria-label':'选择章节'},chapters.map((chapter,i) => button([
       el('strong',null,'第 ' + (i + 1) + ' 章'),
       el('small',null,chapter.locked ? '🔒 未解锁' : '通关 ' + chapter.cleared + ' / ' + chapterSize),
@@ -826,6 +833,8 @@ function gameBoard(match,engine) {
   const compactClock = el('strong',{class:'game-clock compact-clock'});
   const forkLabels = {maze:{supply:'补给 · +1 机会',map:'地图 · 少 1 选项'},
     board:{steady:'稳路 · 2–4 格',fast:'快线 · 1 或 6 格'}};
+  const resourceLabels = {snake:{up:'↑ 上',right:'→ 右',down:'↓ 下',left:'← 左'},
+    defense:{tower:'造塔',repair:'修城墙'}};
   const scenes = engine.state.map((state,i) => {
     const detail = el('span',{class:'game-progress'});
     const manual = !match.bot || i === 0;
@@ -848,11 +857,16 @@ function gameBoard(match,engine) {
     const forkButtons = manual ? Object.entries(forkLabels[mode] ?? {}).map(([choice,label]) =>
       button(label,() => engine.selectFork(i,choice),{'data-fork':choice})) : [];
     const fork = forkButtons.length ? el('div',{class:'route-fork',hidden:true},forkButtons) : null;
+    const resourceButtons = manual ? Object.entries(resourceLabels[mode] ?? {}).map(([choice,label]) =>
+      button(label,() => engine.selectResource(i,choice),{'data-resource':choice})) : [];
+    const resourceGuide = Object.hasOwn(resourceLabels,mode) ? el('small',{class:'resource-guide'}) : null;
     for (const cell of cells) field.append(cell);
     if (mode === 'jump' || mode === 'race') field.append(marker);
-    return {state,detail,field,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons,panel:el('div',{class:'game-lane'},
+    return {state,detail,field,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons,resourceButtons,resourceGuide,
+      panel:el('div',{class:'game-lane'},
       el('strong',null,match.names[i]),detail,mode === 'tug' || engine.duration ? null : field,stackGuide,
-      stackChoices.length ? el('div',{class:'stack-choices'},stackChoices) : null,fork)};
+      stackChoices.length ? el('div',{class:'stack-choices'},stackChoices) : null,fork,resourceGuide,
+      resourceButtons.length ? el('div',{class:'resource-actions'},resourceButtons) : null)};
   });
   const rope = el('div',{class:'game-rope','aria-hidden':true},el('span',null,'🚩'));
   const ropeStatus = el('strong',{class:'rope-status',role:'status'});
@@ -879,11 +893,11 @@ function gameBoard(match,engine) {
       rope.classList.toggle('rope-highlight',point || engine.tugReversal);
       if (ropeStatus.textContent !== text) ropeStatus.textContent = text;
     }
-    for (const [i,{state,detail,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons}] of scenes.entries()) {
+    for (const [i,{state,detail,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons,resourceButtons,resourceGuide}] of scenes.entries()) {
       const {progress,lives,opened} = state;
       const {phase,feedback} = engine.players[i];
       detail.textContent = mode === 'snake' ? (progress + 1) + ' / ' + (engine.target + 1) + ' 节' :
-        mode === 'defense' ? progress + ' / ' + engine.target + ' 波 · 防御塔 ' + state.towers + ' · 城墙 ' + lives :
+        mode === 'defense' ? '已守住 ' + progress + ' / ' + engine.target + ' 波 · 塔 ' + state.towers + ' · 城墙 ' + lives + ' / 3' :
         mode === 'balloon' ? progress + ' 分' + (engine.players[i].feedback?.correct ?
           engine.players[i].combo >= 3 ? ' · +2（连击奖励）' : ' · +1（答对）' : '') :
         mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' +
@@ -908,10 +922,35 @@ function gameBoard(match,engine) {
         }
       }
       if (mode === 'snake') {
-        const body = Array.from({length:progress + 1},(_,step) => snakeRoute[(state.head - step + snakeRoute.length) % snakeRoute.length]);
+        const moves = engine.snakeMoves(i), selected = engine.snakeMove(i,moves);
+        const text = feedback ? feedback.correct ? state.snakeHazard ? state.snakeHazard + '，没有吃到食物' : '吃到食物，长一节' :
+          '没有吃到正确食物，最多缩短一节' : selected.hazard ? '这个方向会' + selected.hazard : '箭头所指的空格可以走';
+        if (resourceGuide.textContent !== text) resourceGuide.textContent = text;
+        for (const btn of resourceButtons) {
+          const move = moves.find(move => move.direction === btn.dataset.resource);
+          btn.setAttribute('aria-pressed',move === selected);
+          btn.classList.toggle('unsafe',!!move.hazard);
+          btn.disabled = phase !== 'answering' || engine.status !== 'fighting';
+          const label = resourceLabels.snake[move.direction] + ' · ' + (move.hazard || '安全');
+          if (btn.textContent !== label) btn.textContent = label;
+        }
         for (const [index,cell] of cells.entries()) {
-          cell.classList.toggle('snake-body',body.includes(index));
-          cell.classList.toggle('snake-head',body[0] === index);
+          cell.classList.toggle('snake-body',state.body.includes(index));
+          cell.classList.toggle('snake-head',state.head === index);
+          cell.classList.toggle('snake-next',!selected.hazard && selected.cell === index);
+        }
+      } else if (mode === 'defense') {
+        const text = feedback ? state.defenseAction : progress < engine.target ?
+          '第 ' + (progress + 1) + ' 波：再造 ' + (2 - state.clears) + ' 座塔可击退' : '五波已守完';
+        if (resourceGuide.textContent !== text) resourceGuide.textContent = text;
+        for (const btn of resourceButtons) {
+          btn.setAttribute('aria-pressed',(state.defenseChoice ?? 'tower') === btn.dataset.resource);
+          btn.disabled = phase !== 'answering' || engine.status !== 'fighting' ||
+            (btn.dataset.resource === 'repair' && lives >= 3);
+        }
+        for (const [index,cell] of cells.entries()) {
+          cell.classList.toggle('scored',index < progress);
+          cell.classList.toggle('wave-current',index === progress);
         }
       } else if (mode === 'runner') {
         for (const [index,cell] of cells.entries()) {
@@ -1032,6 +1071,7 @@ function battle(screen) {
   const mini = match.game !== 'arena';
   const engine = mini ? new SideGame(match.items,match.config,match.bot,match.game) : new Battle(match.items,match.config,match.bot);
   const timedDuel = !!engine.duration && match.kind === 'human';
+  const turns = engine.turn !== null;
   if (timedDuel) screen.classList.add('timed-duel');
   const sceneChoices = ['shoot','mole','balloon','fish','maze'].includes(match.game);
   if (sceneChoices) screen.classList.add('scene-duel');
@@ -1106,7 +1146,7 @@ function battle(screen) {
     const combo = el('span',{class:'combo'});
     const feedback = el('p',{class:'feedback','aria-live':'polite'});
     const runnerMove = game === 'runner' ? el('p',{class:'runner-move',hidden:true,'aria-live':'polite'}) : null;
-    const prompt = el('div',{class:game === 'match' ? 'prompt pair-prompts' : 'prompt'});
+    const prompt = el('div',{class:game === 'match' ? 'prompt pair-prompts' : 'prompt',tabindex:turns ? -1 : null});
     const clock = el('span',{class:'clock'});
     const retry = el('span',{class:'retry'});
     const options = [0,1,2,3].map(i => button('—',() => playEvent(engine.answer(side,i,performance.now())),{disabled:true}));
@@ -1121,7 +1161,7 @@ function battle(screen) {
       computer ? null : el('div',{class:'number-buttons'},numberButtons));
     const guide = el('small',null,computer ? '电脑自动答题' : '');
     const superMove = button('必杀技',() => playEvent(engine.super(side,performance.now())),{class:'super',disabled:true});
-    const panel = el('section',{class:'fighter side-' + side,style:'--hero:' + hero.color},
+    const panel = el('section',{class:'fighter side-' + side,style:'--hero:' + hero.color,hidden:turns && side !== engine.turn},
       el('div',{class:'fighter-header'},art,el('div',{class:'fighter-meta'},
         el('h2',null,match.names[side]),el('span',null,hero.name),mini ? null : el('div',{class:'hp',role:'meter','aria-label':'生命值','aria-valuemin':0,'aria-valuemax':maxHp},hp,hpLabel),
         el('div',{class:'fighter-tags'},mini ? null : shield,combo))),
@@ -1136,18 +1176,42 @@ function battle(screen) {
       ' · ' + match.topic + ' · ' + (match.isWord ? modeLabels[rules.mode] :
         numberFormat() ? mathFormats[rules.mathFormat] : '四选一'))),
     toolbar());
+  const turnStatus = el('strong',{'aria-live':'polite'});
+  const turnHp = el('span');
+  const nextTurn = button('下一位／结算',event => {
+    const now = performance.now();
+    playEvent(engine.advanceTurn(now));
+    if (engine.status !== 'fighting') return;
+    render(now);
+    if (event.detail === 0) sides[engine.turn].prompt.focus({preventScroll:true});
+  },{class:'primary','data-next-turn':'',hidden:true});
+  const help = !mini && !match.bot ? el('p',{class:'duel-help'},turns ?
+    (rules.mathFormat === 'number' ? '轮到你时，用数字键和 Enter 作答，或点屏幕数字键。' :
+      '轮到你时，用 A S D F 或点选项作答。') + '看完反馈后点交接。' :
+    (rules.mathFormat === 'number' ? '玩家一用数字键，玩家二用小键盘；都可点屏幕数字键。' :
+      '点选项即可作答；键盘：玩家一 A S D F，玩家二 J K L ;。')) : null;
   const fight = el('div',{class:'battle-content'},scene?.board,
+    turns ? el('div',{class:'turn-status'},turnStatus,turnHp) : null,help,
     timedDuel ? el('p',{class:'narrow-duel-tip'},'长题可横屏并排作答。') : null,
-    el('div',{class:'fight-grid' + (match.bot ? ' duel-bot' : '')},sides.map(side => side.panel)));
+    el('div',{class:'fight-grid' + (match.bot ? ' duel-bot' : turns ? ' duel-turns' : '')},sides.map(side => side.panel)),
+    turns ? nextTurn : null);
   screen.append(bar);
   if (!mini) screen.append(notice);
   screen.append(fight,overlay);
   function render(now) {
     scene?.render(now);
+    if (turns) {
+      const activeName = '当前：' + match.names[engine.turn];
+      if (turnStatus.textContent !== activeName) turnStatus.textContent = activeName;
+      const hpText = engine.players.map((player,i) => match.names[i] + '生命 ' + player.hp).join(' · ');
+      if (turnHp.textContent !== hpText) turnHp.textContent = hpText;
+      nextTurn.hidden = engine.status !== 'fighting' || engine.players[engine.turn].phase !== 'feedback';
+    }
     for (const [i,ui] of sides.entries()) {
       const player = engine.players[i], q = player.question;
       const computer = i === 1 && !!match.bot;
       const numeric = q?.mode === 'number';
+      if (turns) ui.panel.hidden = i !== engine.turn;
       const disabled = engine.status !== 'fighting' || player.phase !== 'answering' || computer;
       ui.hp.style.width = (100 * player.hp / maxHp) + '%';
       ui.hp.classList.toggle('low',player.hp < maxHp / 4);
@@ -1157,7 +1221,7 @@ function battle(screen) {
       ui.combo.textContent = player.combo >= 2 ? '连击 ×' + player.combo : '';
       const meter = '●'.repeat(player.charge) + '○'.repeat(superCharge - player.charge);
       ui.superMove.textContent = (player.charge === superCharge ? '释放必杀 ' : '必杀蓄力 ') + meter;
-      ui.superMove.disabled = engine.status !== 'fighting' || player.phase === 'done' || player.charge !== superCharge || computer;
+      ui.superMove.disabled = mini || !engine.canUseSuper(i) || computer;
       ui.clock.textContent = player.phase === 'done' ? '答题结束' : timePerQuestion > 0 && q
         ? Math.max(0,Math.ceil((timePerQuestion * 1000 - (now - player.started)) / 1000)) + ' 秒' : '不限时';
       if (q && q !== ui.question) {
@@ -1181,7 +1245,8 @@ function battle(screen) {
         ui.keypad.hidden = !numeric;
         ui.numberInput.value = '';
         if (!computer) {
-          ui.guide.textContent = mini ? (i === 0 ? 'A S D F' : 'J K L ;') :
+          ui.guide.textContent = turns ? (numeric ? '数字键 + Enter · W 必杀' : 'A S D F · W 必杀') :
+            mini ? (i === 0 ? 'A S D F' : 'J K L ;') :
             numeric ? (i === 0 ? '数字键 + Enter · W 必杀' : '小键盘 + Enter，或点输入框 · P 必杀') :
               (i === 0 ? 'A S D F · W 必杀' : 'J K L ; · P 必杀');
         }
@@ -1304,13 +1369,15 @@ function battle(screen) {
     if (/^\d$/.test(key) || ['Enter','Backspace','Delete'].includes(event.key)) {
       const pad = event.target.closest?.('.numeric-pad');
       if (event.key === 'Enter' && !pad && /^(BUTTON|SELECT)$/.test(event.target.tagName)) return;
-      const side = !match.bot && event.code?.startsWith('Numpad') ? 1 : Number(pad?.dataset.side || 0);
+      const side = turns ? engine.turn : !match.bot && event.code?.startsWith('Numpad') ? 1 : Number(pad?.dataset.side || 0);
       if (enterNumber(side,event.key)) event.preventDefault();
       return;
     }
     const left = ['a','s','d','f'].indexOf(key), right = ['j','k','l',';'].indexOf(key);
     const now = performance.now();
-    if (left >= 0) playEvent(engine.answer(0,left,now));
+    if (left >= 0) playEvent(engine.answer(turns ? engine.turn : 0,left,now));
+    else if (turns && key === 'w') playEvent(engine.super(engine.turn,now));
+    else if (turns) return;
     else if (right >= 0 && !match.bot) playEvent(engine.answer(1,right,now));
     else if (key === 'w') playEvent(engine.super(0,now));
     else if (key === 'p' && !match.bot) playEvent(engine.super(1,now));
