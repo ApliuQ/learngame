@@ -241,16 +241,19 @@ function home(screen) {
     const date = dayKey(), dailyGames = ['blitz','fish','jump','match','board','stack','shoot','balloon','snake','runner','defense'];
     const day = Math.floor(Date.UTC(...date.split('-').map((part,i) => Number(part) - Number(i === 1))) / 86400000);
     const dailyGame = dailyGames[(day % dailyGames.length + dailyGames.length) % dailyGames.length];
-    return [el('h2',null,'选择玩法'),
+    return el('section',{class:'game-menu'},
+      el('h2',null,'选择玩法'),
+      el('div',{class:'game-start',role:'group','aria-label':'开始' + games[game].name},
+        el('strong',null,'当前：' + games[game].name),
+        button('双人对战',() => start('human'),{class:'primary'}),
+        button('挑战电脑',() => start('bot')),
+        button('单人闯关',() => {campaignPage = -1; go('levels');})),
       el('div',{class:'arena-picker game-picker',role:'group','aria-label':'选择玩法'},Object.entries(games).map(([id,info]) =>
         choose([el('span',{class:'arena-icon','aria-hidden':true},info.icon),el('strong',null,info.name),
           el('small',null,info.rule),el('small',{class:'game-best'},'最佳成绩：' + (best[id] ?? '—') +
             (best[id] !== undefined && id === 'arena' ? ' 题答对' : ''))],
         game === id,() => {game = id; go('home',customWords() ? 'custom' : '');}))),
       el('div',{class:'home-actions'},
-        button('双人对战',() => start('human'),{class:'primary'}),
-        button('挑战电脑',() => start('bot')),
-        button('单人闯关',() => {campaignPage = -1; go('levels');}),
         grade ? button('课堂模式',() => go('classroom')) : null,
         button(bookTitle + ' ' + book.length,() => wrongBook(book,bookTitle)),
         button('每日挑战 · ' + (profile.daily === date ? '已完成' : games[dailyGame].name),() => {
@@ -258,15 +261,20 @@ function home(screen) {
           const selected = customWords() ? listFor(settings.listId) : null;
           const list = selected && canPlay(selected.words) ? selected : allLists()[0];
           begin(list,'bot',difficulties[1],15,'每日挑战 · 霜',null,date);
-        },{disabled:profile.daily === date}))];
+        },{disabled:profile.daily === date})));
   };
   const selection = el('div',{class:'curriculum-selection'});
+  const learningTitle = el('h2',{tabindex:-1},'学习游戏');
   screen.append(el('div',{class:'home-tools'},toolbar()),
     el('div',{class:'home-decoration', 'aria-hidden':true},heroArt(heroes[0],true),heroArt(heroes[15],true)),
     el('section',{class:'home-body'},el('p',{class:'eyebrow'},'LEARNING ARENA'),
       el('h1',null,'学习擂台'),
       el('p',{class:'tagline'},'按年级和学科选题，再选想玩的游戏'),
       el('div',{class:'actions center'},
+        button('直接玩学习游戏',() => {
+          learningTitle.scrollIntoView({block:'start'});
+          learningTitle.focus({preventScroll:true});
+        },{'data-learning-jump':''}),
         button('新手指南',showGuide),
         button('成长档案 · ⭐ ' + profile.stars + ' · 🪙 ' + profile.coins,showProfile)),
       el('h2',null,'选择年级'),
@@ -280,7 +288,7 @@ function home(screen) {
         button('原二年级综合',() => {grade = subject = pack = null; arena = 'grade2'; go('home');})),
       !grade && (arena !== 'word' || new URLSearchParams(location.hash.split('?')[1]).has('custom')) ?
         [el('h2',null,arenaName()),gamesMenu()] : null,
-      el('section',{class:'learning-menu'},el('h2',null,'学习游戏'),
+      el('section',{class:'learning-menu'},learningTitle,
         el('div',{class:'actions center'},Object.entries(learningGames).map(([id,{name,rule}]) =>
           button([el('strong',null,name),el('span',null,rule)],() => go('learning','play=' + id),
             {class:'learning-entry','data-learning':id}))))));
@@ -304,7 +312,7 @@ function home(screen) {
         else args.delete('unit');
         history.replaceState(null,'','#home?' + args);
         updateCount();
-      }),summary,...gamesMenu());
+      }),summary,gamesMenu());
     updateCount();
   };
   if (pack) render();

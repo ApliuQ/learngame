@@ -19,8 +19,9 @@ const clockOnly = only === 'clock';
 const geographyOnly = only === 'geography';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
+const homeNavOnly = only === 'home-nav';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly ? [] : only ? only.split(',') : Object.keys(games);
+  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -1114,6 +1115,36 @@ async function checkArenaRecovery(name,cdp) {
   console.log(name + ' · arena-recovery：原设置重开、结算重载不重复领奖、热身退出/完成还原玩法并隔离正式成绩');
 }
 
+async function checkHomeNavigation(cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp);
+  await send('Page.navigate',{url:origin + '/?home-nav#home'});
+  await wait(() => document.querySelector('[data-learning-jump]'));
+  assert.ok(await evaluate(() => document.querySelector('[data-learning-jump]').getBoundingClientRect().bottom < innerHeight));
+  await use('[data-learning-jump]','touch');
+  assert.equal(await evaluate(() => document.activeElement.textContent),'学习游戏');
+  await use('[data-learning="24"]','touch');
+  await wait(() => document.querySelector('.make-cards'));
+
+  await send('Page.navigate',{url:origin + '/?home-nav=curriculum#home?grade=7&subject=geography'});
+  await wait(() => document.querySelector('.game-picker'));
+  const race = '.game-picker button:nth-child(' + (Object.keys(games).indexOf('race') + 1) + ')';
+  await use(race,'touch');
+  await wait(() => document.querySelector('.game-start').textContent.includes('当前：赛车'));
+  await evaluate(() => document.querySelector('.game-picker button:last-child').scrollIntoView({block:'center'}));
+  assert.equal(await evaluate(() => {
+    const button = document.querySelector('.game-start .primary');
+    const {x,y,width,height} = button.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2,y + height / 2) === button;
+  }),true);
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'home-sticky-phone.png'),Buffer.from(data,'base64'));
+  await use('.game-start .primary','touch');
+  await wait(() => document.querySelector('.screen-setup'));
+  assert.match(await evaluate(() => location.hash),/subject=geography.*game=race/);
+  console.log('phone · home-nav：首屏可直达独立学习游戏，滑到玩法列表末尾仍可按所选玩法开局');
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -1137,6 +1168,10 @@ async function check(name,[width,height,mobile],browser) {
     if (arenaRecoveryOnly) {
       mode = 'arena-recovery';
       await checkArenaRecovery(name,cdp);
+    }
+    if (homeNavOnly) {
+      mode = 'home-nav';
+      await checkHomeNavigation(cdp);
     }
     for (const [round,id] of modes.entries()) {
       mode = id;
@@ -1301,7 +1336,8 @@ async function check(name,[width,height,mobile],browser) {
 const version = await (await fetch(chrome + '/json/version')).json();
 const browser = await connect(version.webSocketDebuggerUrl);
 try {
-  const selected = process.env.SMOKE_VIEWPORT ? [process.env.SMOKE_VIEWPORT] : arenaEdgesOnly ? ['phone'] : Object.keys(viewports);
+  const selected = process.env.SMOKE_VIEWPORT ? [process.env.SMOKE_VIEWPORT] :
+    arenaEdgesOnly || homeNavOnly ? ['phone'] : Object.keys(viewports);
   for (const name of selected) assert.ok(viewports[name],name);
   const outcomes = await Promise.allSettled(selected.map(name => check(name,viewports[name],browser)));
   const failures = outcomes.flatMap(outcome => outcome.status === 'rejected' ? [outcome.reason] : []);
