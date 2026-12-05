@@ -10,6 +10,25 @@ import {robotLevels,runRobot} from '../src/learning/robot.js';
 import {chapterOpen,chapters,claimMission,clearChapter,logMission,missionFor} from '../src/learning/atlas-campaign.js';
 import {circuitLevels,initialCircuit,readCircuit} from '../src/learning/circuit.js';
 import {checkChange,denominations,marketLevels,totalChange} from '../src/learning/market.js';
+import {clues,matches,nonogramLevels,runs} from '../src/learning/nonogram.js';
+
+test('数织以连续格数作为线索，三档题目各有唯一解',() => {
+  assert.deepEqual(runs('##x###.#'),[2,3,1]);
+  assert.deepEqual(runs('xx..'),[0]);
+  for (const [id,{pattern}] of Object.entries(nonogramLevels)) {
+    const expected = clues(pattern), size = pattern.length;
+    assert.ok(matches(pattern.map(row => row.replaceAll('.','x')),expected),id);
+    assert.equal(matches(pattern.map(row => row.replaceAll('#','.')),expected),false,id);
+    const lines = Array.from({length:2 ** size},(_,n) => n.toString(2).padStart(size,'0').replaceAll('1','#').replaceAll('0','.'));
+    const options = nums => lines.filter(line => runs(line).join() === nums.join());
+    const rows = expected.rows.map(options);
+    const count = (row,columns) => row === size ? 1 : rows[row].reduce((sum,line) => {
+      const next = columns.map((choices,column) => choices.filter(choice => choice[row] === line[column]));
+      return sum + (next.every(choices => choices.length) ? count(row + 1,next) : 0);
+    },0);
+    assert.equal(count(0,expected.columns.map(options)),1,id);
+  }
+});
 
 test('零钱小铺每单都有库存内的找零方案，不足、超额和超库存均不能提交',() => {
   const feasible = (order,i = 0,pieces = []) => i === denominations.length ? checkChange(order,pieces) === 'exact' :

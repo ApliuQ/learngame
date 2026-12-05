@@ -14,7 +14,8 @@ const atlasOnly = only === 'atlas';
 const robotOnly = only === 'robot';
 const circuitOnly = only === 'circuit';
 const marketOnly = only === 'market';
-const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly ? [] : only ? only.split(',') : Object.keys(games);
+const nonogramOnly = only === 'nonogram';
+const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -422,6 +423,51 @@ async function checkMarket(name,cdp) {
   console.log(name + ' · market：触控、键盘、三单找零、结算与重载正常');
 }
 
+async function checkNonogram(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?nonogram-regression#learning?play=nonogram'});
+  await wait(() => document.querySelector('.nonogram-grid'));
+  const point = await evaluate(() => {
+    const node = document.querySelector('[data-pixel="0-2"]');
+    node.scrollIntoView({block:'center'});
+    const {x,y,width,height} = node.getBoundingClientRect();
+    return {x:x + width / 2,y:y + height / 2};
+  });
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait(() => document.querySelector('[data-pixel="0-2"].painted'));
+  const press = async (key,code) => {
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+  };
+  await press('ArrowDown','ArrowDown');
+  assert.equal(await evaluate(() => document.activeElement.getAttribute('data-pixel')),'1-2');
+  await press(' ','Space');
+  assert.equal(await evaluate(() => document.querySelectorAll('.nonogram-cell.painted').length),2);
+  await evaluate(() => {
+    document.querySelector('[data-pencil="cross"]').click();
+    document.querySelector('[data-pixel="0-0"]').click();
+  });
+  assert.match(await evaluate(() => document.querySelector('[data-pixel="0-0"]').textContent),/×/);
+  await evaluate(() => {
+    document.querySelector('[data-pencil="fill"]').click();
+    for (const id of ['1-1','1-3','2-0','2-1','2-2','2-3','2-4','3-1','3-2','3-3','4-2']) {
+      document.querySelector('[data-pixel="' + id + '"]').click();
+    }
+    document.querySelector('[data-nonogram-check]').focus();
+  });
+  await press(' ','Space');
+  assert.match(await evaluate(() => document.querySelector('.nonogram-status').textContent),/拼图完成！核对 1 次.*新纪录.*补给/);
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await evaluate(() => window.scrollTo(0,0));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'nonogram-' + name + '.png'),Buffer.from(data,'base64'));
+  await evaluate(() => { window.beforeNonogramReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeNonogramReload && document.querySelector('.nonogram-panel .game-best')?.textContent),/最佳：核对 1 次/);
+  console.log(name + ' · nonogram：触控、方向键、留空标记、完成与重载正常');
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -551,6 +597,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'market';
       await checkMarket(name,cdp);
     }
+    if (!only || nonogramOnly) {
+      mode = 'nonogram';
+      await checkNonogram(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -577,6 +627,7 @@ try {
   if (!only || robotOnly) console.log('Chrome：积木机器人覆盖 ' + selected.length + ' 种尺寸');
   if (!only || circuitOnly) console.log('Chrome：电路工坊覆盖 ' + selected.length + ' 种尺寸');
   if (!only || marketOnly) console.log('Chrome：零钱小铺覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || nonogramOnly) console.log('Chrome：像素数织覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }
