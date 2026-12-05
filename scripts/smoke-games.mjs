@@ -16,7 +16,9 @@ const circuitOnly = only === 'circuit';
 const marketOnly = only === 'market';
 const nonogramOnly = only === 'nonogram';
 const clockOnly = only === 'clock';
-const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly || clockOnly ? [] : only ? only.split(',') : Object.keys(games);
+const geographyOnly = only === 'geography';
+const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
+  clockOnly || geographyOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -513,6 +515,45 @@ async function checkClock(name,cdp) {
   console.log(name + ' · clock：触控定位、方向键校时、结算与重载正常');
 }
 
+async function checkGeography(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?geography-regression#learning?play=geography'});
+  await wait(() => document.querySelector('.geo-grid'));
+  const click = selector => evaluate(selector => document.querySelector(selector).click(),selector);
+  const point = await evaluate(() => {
+    const node = document.querySelector('[data-coordinate="30,60"]');
+    node.scrollIntoView({block:'center'});
+    const {x,y,width,height} = node.getBoundingClientRect();
+    return {x:x + width / 2,y:y + height / 2};
+  });
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait(() => document.querySelector('[data-coordinate="30,60"][aria-pressed="true"]'));
+  await click('[data-geo-check]');
+  assert.match(await evaluate(() => document.querySelector('.geo-status').textContent),/北纬 30°、东经 60°/);
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await evaluate(() => window.scrollTo(0,0));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'geography-' + name + '.png'),Buffer.from(data,'base64'));
+  await click('[data-geo-next]');
+  await evaluate(() => document.querySelector('[data-coordinate="0,0"]').focus());
+  for (const [key,code] of [['ArrowDown','ArrowDown'],['ArrowLeft','ArrowLeft'],[' ','Space']]) {
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+  }
+  assert.equal(await evaluate(() => document.querySelector('[aria-pressed="true"].geo-point').dataset.coordinate),'-30,-30');
+  await click('[data-geo-check]');
+  await click('[data-geo-next]');
+  await click('[data-coordinate="0,90"]');
+  await click('[data-geo-check]');
+  await click('[data-geo-next]');
+  assert.match(await evaluate(() => document.querySelector('.geo-panel [role="status"]').textContent),/完成 3 项定位，核对 3 次.*补给/);
+  await evaluate(() => { window.beforeGeoReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeGeoReload && document.querySelector('.geo-panel .game-best')?.textContent),/最佳：核对 3 次/);
+  console.log(name + ' · geography：触控、方向键定位、结算与重载正常');
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -650,6 +691,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'clock';
       await checkClock(name,cdp);
     }
+    if (!only || geographyOnly) {
+      mode = 'geography';
+      await checkGeography(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -678,6 +723,7 @@ try {
   if (!only || marketOnly) console.log('Chrome：零钱小铺覆盖 ' + selected.length + ' 种尺寸');
   if (!only || nonogramOnly) console.log('Chrome：像素数织覆盖 ' + selected.length + ' 种尺寸');
   if (!only || clockOnly) console.log('Chrome：钟楼校时覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || geographyOnly) console.log('Chrome：经纬领航覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }

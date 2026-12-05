@@ -12,6 +12,24 @@ import {circuitLevels,initialCircuit,readCircuit} from '../src/learning/circuit.
 import {checkChange,denominations,marketLevels,totalChange} from '../src/learning/market.js';
 import {clues,matches,nonogramLevels,runs} from '../src/learning/nonogram.js';
 import {clockLevels,dialValue,hourAngle,targetTime} from '../src/learning/clock.js';
+import {coordinates,destination,geoLevels,latLabel,lonLabel} from '../src/learning/geography.js';
+
+test('经纬领航路线正确跨越赤道或本初子午线，落点位于该档经纬网',() => {
+  assert.deepEqual(geoLevels.easy.tasks.map(destination),[[30,60],[-30,-30],[0,90]]);
+  assert.deepEqual(geoLevels.medium.tasks.map(destination),[[30,30],[60,-60],[-30,0]]);
+  assert.deepEqual(geoLevels.hard.tasks.map(destination),[[40,60],[-40,-60],[0,80]]);
+  assert.equal(latLabel(0),'赤道 0°');
+  assert.equal(lonLabel(-60),'西经 60°');
+  for (const {tasks,step} of Object.values(geoLevels)) {
+    const {lats,lons} = coordinates(step);
+    for (const task of tasks) {
+      for (const [lat,lon] of [destination(task),...(task.start ? [task.start] : [])]) {
+        assert.ok(lats.includes(lat));
+        assert.ok(lons.includes(lon));
+      }
+    }
+  }
+});
 
 test('钟楼跨小时和十二点折返，时针随分钟移动且表盘从顶部顺时针读数',() => {
   assert.deepEqual(clockLevels.hard.orders.map(targetTime),[{hour:5,minute:6},{hour:12,minute:13},{hour:1,minute:12}]);
