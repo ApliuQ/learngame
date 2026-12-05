@@ -268,6 +268,20 @@ test('贪吃蛇答错缩短而不掉头，长到七节就获胜',() => {
   assert.equal(engine.summary().winner,0);
 });
 
+test('贪吃蛇可选空格且分辨撞墙和撞身，正确学科答案不因碰撞进入错题本',() => {
+  const engine = game('snake');
+  assert.equal(engine.snakeMoves(0).find(move => move.direction === 'up').hazard,'碰墙');
+  engine.selectResource(0,'down');
+  play(engine,0,200);
+  assert.deepEqual(engine.state[0].body,[4,0]);
+  assert.equal(engine.snakeMoves(0).find(move => move.direction === 'up').hazard,'碰到身体');
+  engine.selectResource(0,'up');
+  play(engine,0,300);
+  assert.deepEqual(engine.state[0].body,[4]);
+  assert.equal(engine.state[0].head,4);
+  assert.equal(engine.summary().players[0].missed.length,0);
+});
+
 test('跑酷连击可以冲刺，错题不倒退到已到达的检查点之前',() => {
   const engine = game('runner');
   for (let i = 0; i < 3; i++) play(engine,0,200 + i);
@@ -289,6 +303,23 @@ test('塔防答对造塔，挡过五波获胜；错题先消耗塔再损坏城�
   for (let i = 0; i < 9; i++) play(engine,0,300 + i);
   assert.equal(engine.summary().players[0].progress,5);
   assert.equal(engine.summary().winner,0);
+});
+
+test('塔防修墙消耗一次正确作答，不等同于造塔或直接推进波次',() => {
+  const engine = game('defense');
+  play(engine,0,200,false);
+  engine.selectResource(0,'repair');
+  play(engine,0,300);
+  const state = engine.state[0];
+  assert.equal(state.lives,3);
+  assert.equal(state.progress,0);
+  assert.equal(state.towers,0);
+  engine.selectResource(0,'repair');
+  play(engine,0,400);
+  assert.equal(state.lives,3);
+  assert.equal(state.towers,1);
+  play(engine,0,500);
+  assert.equal(state.progress,1);
 });
 
 test('小游戏按自定义局时或题量结算，使用玩法成绩而非生命值',() => {

@@ -1397,11 +1397,28 @@ async function check(name,[width,height,mobile],browser) {
         await use('.game-lane:first-child .stack-choices button:last-child',controlMethod);
         await wait(() => document.querySelector('.game-lane:first-child .stack-preview').style.getPropertyValue('--block-shift') === '16%');
       }
+      if (mode === 'snake') {
+        const lane = '.game-lane:first-child';
+        assert.match(await evaluate(lane => document.querySelector(lane + ' [data-resource=up]').textContent,lane),/碰墙/);
+        await use(lane + ' [data-resource=down]',controlMethod);
+        await wait(lane => document.querySelector(lane + ' [data-resource=down][aria-pressed=true]'),lane);
+      }
+      if (mode === 'defense') {
+        assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/城墙 2 \/ 3/);
+        await use('.game-lane:first-child [data-resource=repair]',controlMethod);
+        await wait(() => document.querySelector('.game-lane:first-child [data-resource=repair][aria-pressed=true]'));
+      }
       assert.ok(await perform(0,true,'touch'));
       await wait(() => document.querySelector('.side-0 .feedback')?.textContent === '答对！');
       if (mode === 'dig') assert.equal(await evaluate(() => document.querySelectorAll('.game-lane:first-child .dug.dig-clue').length),1);
       if (mode === 'stack') assert.equal(await evaluate(() => document.querySelector('.game-lane:first-child .scored').style.getPropertyValue('--block-shift')),'16%');
       if (mode === 'fish') assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/咬钩/);
+      if (mode === 'snake') assert.equal(await evaluate(() => [...document.querySelector('.game-lane:first-child .game-field').children]
+        .findIndex(cell => cell.classList.contains('snake-head'))),4);
+      if (mode === 'defense') {
+        assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/0 \/ 5 波 · 塔 0 · 城墙 3 \/ 3/);
+        assert.match(await evaluate(() => document.querySelector('.resource-guide').textContent),/修好一段城墙/);
+      }
       await wait(buttonFor,1,true);
       assert.ok(await perform(1,true,'keyboard'));
       await wait(() => document.querySelector('.side-1 .feedback')?.textContent === '答对！');

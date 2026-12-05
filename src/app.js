@@ -4,7 +4,7 @@ import {allLists, badges, dayKey, deleteList, exportLists, fundAtlas, getArenaSe
   importLists, parseWords, putArenaSession, putSettings, recordLearningBest, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, explainQuestion, mathFormats, practiceSummary, questionKey, usesNumbers} from './practice.js';
-import {boardEffect, boardRoute, games, SideGame, mazeBranch, mazeRoute, snakeRoute, warmupRules} from './games.js';
+import {boardEffect, boardRoute, games, SideGame, mazeBranch, mazeRoute, warmupRules} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
 import {portrait} from './portraits.js';
 
@@ -826,6 +826,8 @@ function gameBoard(match,engine) {
   const compactClock = el('strong',{class:'game-clock compact-clock'});
   const forkLabels = {maze:{supply:'补给 · +1 机会',map:'地图 · 少 1 选项'},
     board:{steady:'稳路 · 2–4 格',fast:'快线 · 1 或 6 格'}};
+  const resourceLabels = {snake:{up:'↑ 上',right:'→ 右',down:'↓ 下',left:'← 左'},
+    defense:{tower:'造塔',repair:'修城墙'}};
   const scenes = engine.state.map((state,i) => {
     const detail = el('span',{class:'game-progress'});
     const manual = !match.bot || i === 0;
@@ -848,11 +850,16 @@ function gameBoard(match,engine) {
     const forkButtons = manual ? Object.entries(forkLabels[mode] ?? {}).map(([choice,label]) =>
       button(label,() => engine.selectFork(i,choice),{'data-fork':choice})) : [];
     const fork = forkButtons.length ? el('div',{class:'route-fork',hidden:true},forkButtons) : null;
+    const resourceButtons = manual ? Object.entries(resourceLabels[mode] ?? {}).map(([choice,label]) =>
+      button(label,() => engine.selectResource(i,choice),{'data-resource':choice})) : [];
+    const resourceGuide = Object.hasOwn(resourceLabels,mode) ? el('small',{class:'resource-guide'}) : null;
     for (const cell of cells) field.append(cell);
     if (mode === 'jump' || mode === 'race') field.append(marker);
-    return {state,detail,field,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons,panel:el('div',{class:'game-lane'},
+    return {state,detail,field,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons,resourceButtons,resourceGuide,
+      panel:el('div',{class:'game-lane'},
       el('strong',null,match.names[i]),detail,mode === 'tug' || engine.duration ? null : field,stackGuide,
-      stackChoices.length ? el('div',{class:'stack-choices'},stackChoices) : null,fork)};
+      stackChoices.length ? el('div',{class:'stack-choices'},stackChoices) : null,fork,resourceGuide,
+      resourceButtons.length ? el('div',{class:'resource-actions'},resourceButtons) : null)};
   });
   const rope = el('div',{class:'game-rope','aria-hidden':true},el('span',null,'🚩'));
   const ropeStatus = el('strong',{class:'rope-status',role:'status'});
@@ -879,11 +886,11 @@ function gameBoard(match,engine) {
       rope.classList.toggle('rope-highlight',point || engine.tugReversal);
       if (ropeStatus.textContent !== text) ropeStatus.textContent = text;
     }
-    for (const [i,{state,detail,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons}] of scenes.entries()) {
+    for (const [i,{state,detail,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons,resourceButtons,resourceGuide}] of scenes.entries()) {
       const {progress,lives,opened} = state;
       const {phase,feedback} = engine.players[i];
       detail.textContent = mode === 'snake' ? (progress + 1) + ' / ' + (engine.target + 1) + ' 节' :
-        mode === 'defense' ? progress + ' / ' + engine.target + ' 波 · 防御塔 ' + state.towers + ' · 城墙 ' + lives :
+        mode === 'defense' ? '已守住 ' + progress + ' / ' + engine.target + ' 波 · 塔 ' + state.towers + ' · 城墙 ' + lives + ' / 3' :
         mode === 'balloon' ? progress + ' 分' + (engine.players[i].feedback?.correct ?
           engine.players[i].combo >= 3 ? ' · +2（连击奖励）' : ' · +1（答对）' : '') :
         mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' +
@@ -908,10 +915,35 @@ function gameBoard(match,engine) {
         }
       }
       if (mode === 'snake') {
-        const body = Array.from({length:progress + 1},(_,step) => snakeRoute[(state.head - step + snakeRoute.length) % snakeRoute.length]);
+        const moves = engine.snakeMoves(i), selected = engine.snakeMove(i,moves);
+        const text = feedback ? feedback.correct ? state.snakeHazard ? state.snakeHazard + '，没有吃到食物' : '吃到食物，长一节' :
+          '没有吃到正确食物，最多缩短一节' : selected.hazard ? '这个方向会' + selected.hazard : '箭头所指的空格可以走';
+        if (resourceGuide.textContent !== text) resourceGuide.textContent = text;
+        for (const btn of resourceButtons) {
+          const move = moves.find(move => move.direction === btn.dataset.resource);
+          btn.setAttribute('aria-pressed',move === selected);
+          btn.classList.toggle('unsafe',!!move.hazard);
+          btn.disabled = phase !== 'answering' || engine.status !== 'fighting';
+          const label = resourceLabels.snake[move.direction] + ' · ' + (move.hazard || '安全');
+          if (btn.textContent !== label) btn.textContent = label;
+        }
         for (const [index,cell] of cells.entries()) {
-          cell.classList.toggle('snake-body',body.includes(index));
-          cell.classList.toggle('snake-head',body[0] === index);
+          cell.classList.toggle('snake-body',state.body.includes(index));
+          cell.classList.toggle('snake-head',state.head === index);
+          cell.classList.toggle('snake-next',!selected.hazard && selected.cell === index);
+        }
+      } else if (mode === 'defense') {
+        const text = feedback ? state.defenseAction : progress < engine.target ?
+          '第 ' + (progress + 1) + ' 波：再造 ' + (2 - state.clears) + ' 座塔可击退' : '五波已守完';
+        if (resourceGuide.textContent !== text) resourceGuide.textContent = text;
+        for (const btn of resourceButtons) {
+          btn.setAttribute('aria-pressed',(state.defenseChoice ?? 'tower') === btn.dataset.resource);
+          btn.disabled = phase !== 'answering' || engine.status !== 'fighting' ||
+            (btn.dataset.resource === 'repair' && lives >= 3);
+        }
+        for (const [index,cell] of cells.entries()) {
+          cell.classList.toggle('scored',index < progress);
+          cell.classList.toggle('wave-current',index === progress);
         }
       } else if (mode === 'runner') {
         for (const [index,cell] of cells.entries()) {

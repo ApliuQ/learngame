@@ -15,15 +15,16 @@ export const games = {
   match:{name:'答题连连看',icon:'🧩',rule:'为高亮题目找到配对的答案，消除两组卡片获胜'},
   board:{name:'大富翁棋盘',icon:'🎲',rule:'答对再掷骰；补给格多走一步，岔口可选稳路或快线'},
   balloon:{name:'气球爆破',icon:'🎈',rule:'限时点爆正确气球；连续答对三次起，每次爆破加倍得分'},
-  snake:{name:'答题贪吃蛇',icon:'🐍',rule:'选择正确食物，让蛇长到七节；吃错会缩短一节'},
+  snake:{name:'答题贪吃蛇',icon:'🐍',rule:'先选安全方向再答题；碰墙、碰身体或吃错，缩短一节'},
   runner:{name:'跑酷闯关',icon:'🏃',rule:'答对跨越障碍，连对可冲刺；撞上障碍会退后一格'},
-  defense:{name:'答题塔防',icon:'🏰',rule:'答对造塔抵御入侵；答错时敌人消耗塔或城墙，挡过五波获胜'},
+  defense:{name:'答题塔防',icon:'🏰',rule:'答对分配资源造塔或修城墙；错答先损塔，挡住五波获胜'},
 };
 export const warmupRules = {timePerQuestion:0,questionLimit:5,roundSeconds:20,speakInBattle:false};
 
 export const mazeRoute = [[0,0],[1,0],[1,1],[2,1],[3,1],[3,2],[2,2],[2,3],[3,3]];
 export const mazeBranch = [2,0];
-export const snakeRoute = [0,1,2,3,7,11,15,14,13,12,8,4];
+const snakeRoute = [0,1,2,3,7,11,15,14,13,12,8,4];
+export const snakeDirections = {up:[0,-1],right:[1,0],down:[0,1],left:[-1,0]};
 export const boardRoute = [[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[4,2],[4,3],[4,4],
   [3,4],[2,4],[1,4],[0,4],[0,3],[0,2],[0,1]];
 const mazeDirections = ['↑ 上','→ 右','↓ 下','← 左'];
@@ -49,7 +50,7 @@ export class SideGame extends Battle {
     this.duration = seconds ? (this.config.roundSeconds || seconds) * 1000 : 0;
     const gems = mode === 'dig' ? new Set(shuffle(12,rng).slice(0,3)) : new Set();
     this.state = [0,1].map(() => ({progress:0,lives:3,opened:[],order:mode === 'dig' ? shuffle(12,rng) : []}));
-    if (mode === 'snake') for (const state of this.state) state.head = 0;
+    if (mode === 'snake') for (const state of this.state) Object.assign(state,{head:0,body:[0]});
     if (mode === 'runner') for (const state of this.state) state.checkpoint = 0;
     if (mode === 'defense') for (const state of this.state) Object.assign(state,{towers:0,clears:0});
     this.gems = gems;
@@ -148,6 +149,26 @@ export class SideGame extends Battle {
     if (this.status !== 'fighting' || this.players[side].phase !== 'answering' || !this.forkOptions(side).includes(choice)) return;
     this.state[side].forkChoice = choice;
   }
+  snakeMoves(side) {
+    const {head,body} = this.state[side], x = head % 4, y = Math.floor(head / 4);
+    return Object.entries(snakeDirections).map(([direction,[dx,dy]]) => {
+      const col = x + dx, row = y + dy, cell = row * 4 + col;
+      const hazard = col < 0 || row < 0 || col > 3 || row > 3 ? '碰墙' : body.includes(cell) ? '碰到身体' : '';
+      return {direction,cell,hazard};
+    });
+  }
+  snakeMove(side,moves = this.snakeMoves(side)) {
+    const {head,snakeChoice} = this.state[side];
+    if (snakeChoice) return moves.find(move => move.direction === snakeChoice);
+    const next = snakeRoute[(snakeRoute.indexOf(head) + 1) % snakeRoute.length];
+    return moves.find(move => !move.hazard && move.cell === next) ?? moves.find(move => !move.hazard) ?? moves[0];
+  }
+  selectResource(side,choice) {
+    if (this.status !== 'fighting' || this.players[side].phase !== 'answering') return;
+    const state = this.state[side];
+    if (this.mode === 'snake' && Object.hasOwn(snakeDirections,choice)) state.snakeChoice = choice;
+    if (this.mode === 'defense' && (choice === 'tower' || (choice === 'repair' && state.lives < 3))) state.defenseChoice = choice;
+  }
   onCorrect(side) {
     const state = this.state[side], combo = this.players[side].combo;
     if (this.mode === 'jump' || this.mode === 'race') state.progress += this.nextStride(side,combo - 1);
@@ -191,8 +212,16 @@ export class SideGame extends Battle {
     }
     if (this.mode === 'balloon') state.progress += combo >= 3 ? 2 : 1;
     if (this.mode === 'snake') {
-      state.head = (state.head + 1) % snakeRoute.length;
-      state.progress++;
+      const move = this.snakeMove(side);
+      state.snakeHazard = move.hazard;
+      state.snakeChoice = null;
+      if (move.hazard) {
+        if (state.body.length > 1) state.body.pop();
+      } else {
+        state.head = move.cell;
+        state.body.unshift(move.cell);
+      }
+      state.progress = state.body.length - 1;
     }
     if (this.mode === 'runner') {
       const previous = state.progress;
@@ -201,12 +230,20 @@ export class SideGame extends Battle {
       state.checkpoint = Math.floor(state.progress / 4) * 4;
     }
     if (this.mode === 'defense') {
-      state.towers++;
-      if (++state.clears === 2) {
-        state.clears = 0;
-        state.towers--;
-        state.progress++;
+      if (state.defenseChoice === 'repair' && state.lives < 3) {
+        state.lives++;
+        state.defenseAction = '修好一段城墙';
+      } else {
+        state.defenseAction = '建成一座防御塔';
+        state.towers++;
+        if (++state.clears === 2) {
+          state.clears = 0;
+          state.towers--;
+          state.progress++;
+          state.defenseAction = '成功守住这一波';
+        }
       }
+      state.defenseChoice = null;
     }
     if (['mole','blitz','shoot','maze','fish'].includes(this.mode)) state.progress++;
     if (this.target && state.progress >= this.target) this.finish(side);
@@ -215,15 +252,23 @@ export class SideGame extends Battle {
   onMiss(side,timeout) {
     const state = this.state[side];
     if ((this.mode === 'jump' || this.mode === 'maze') && --state.lives === 0) this.finish(1 - side);
-    if (this.mode === 'snake') state.progress = Math.max(0,state.progress - 1);
+    if (this.mode === 'snake') {
+      if (state.body.length > 1) state.body.pop();
+      state.progress = state.body.length - 1;
+    }
     if (this.mode === 'runner') {
       const previous = state.progress;
       state.progress = Math.max(state.checkpoint,state.progress - 1);
       state.advance = state.progress - previous;
     }
     if (this.mode === 'defense') {
-      if (state.towers > 0) state.towers--;
-      else if (--state.lives === 0) this.finish(1 - side);
+      if (state.towers > 0) {
+        state.towers--;
+        state.defenseAction = '防御塔挡下一击';
+      } else {
+        state.defenseAction = '城墙受损';
+        if (--state.lives === 0) this.finish(1 - side);
+      }
     }
     return {type:timeout ? 'timeout' : 'wrong',side};
   }
