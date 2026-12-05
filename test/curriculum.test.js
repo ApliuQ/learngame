@@ -185,6 +185,14 @@ test('五年级音乐有至少百题，覆盖民间音乐与合奏等主题',asy
     '根据演唱形式和伴奏选相应术语：两段演唱之间插入没有人声的器乐段落')?.answer,'间奏');
 });
 
+test('五年级美术有至少百题，覆盖印章、书籍和数字图像设计',async () => {
+  const {items,units} = await loadCurriculum(5,'art');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('学习制作立体书'));
+  assert.equal(items.find(item => item.topic === '金石方寸间' && item.prompt ===
+    '选印章术语与线索的正确对应：文字刻成凸起，盖印后字呈红色')?.answer,'朱文');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
