@@ -374,6 +374,11 @@ dialog::backdrop { background:#070923b8; }
 .screen-battle { max-width:1700px; padding-top:.7rem; background:radial-gradient(ellipse at 50% 0%,#3f3158,transparent 60%); }
 .battle-bar { text-align:center; flex-wrap:wrap; }
 .fight-grid { display:grid; grid-template-columns:1fr 1fr; gap:clamp(.35rem,1.3vw,1.25rem); }
+.fight-grid.duel-turns { grid-template-columns:minmax(0,1fr); }
+.duel-turns .fighter[hidden] { display:none; }
+.turn-status { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.45rem; color:var(--gold); margin-bottom:.42rem; }
+.duel-help { color:var(--muted); font-size:.85rem; }
+[data-next-turn] { margin-top:.55rem; }
 .fighter { min-width:0; display:grid; gap:.5rem; padding:clamp(.4rem,1.6vw,1.3rem); background:#151c37; border:1px solid var(--hero); border-radius:18px; }
 .fighter-header { display:flex; gap:clamp(.4rem,1vw,1rem); align-items:center; }
 .fighter-header .hero-art { width:clamp(2.75rem,8vw,7rem); margin:0; flex:none; }

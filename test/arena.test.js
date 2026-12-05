@@ -38,6 +38,31 @@ test('看图选英文与中英混合均可出另一方向的题',() => {
   mixed.start(0);
   assert.equal(mixed.players[0].question.mode,'zh2en');
 });
+
+test('轮流擂台仅当前方答题，交接前停留解析且不消耗下一位时间',() => {
+  const battle = new Battle(words,{turnBased:true,questionLimit:1,timePerQuestion:5},null,() => .1);
+  battle.start(0);
+  assert.equal(battle.turn,0);
+  assert.equal(battle.answer(1,0,100),undefined);
+  assert.equal(battle.advanceTurn(100),undefined);
+  assert.equal(battle.turn,0);
+  const first = battle.players[0].question.answer;
+  battle.answer(0,first,200);
+  battle.tick(8000);
+  assert.equal(battle.turn,0);
+  assert.equal(battle.players[1].question,undefined);
+  battle.advanceTurn(9000);
+  assert.equal(battle.turn,1);
+  assert.equal(battle.players[0].phase,'done');
+  assert.equal(battle.players[1].started,9000);
+  assert.deepEqual(battle.tick(13999),[]);
+  assert.equal(battle.tick(14000)[0].type,'timeout');
+  battle.pause(14100);
+  assert.equal(battle.advanceTurn(14200),undefined);
+  battle.resume(14500);
+  assert.equal(battle.advanceTurn(15000).type,'limit');
+  assert.equal(battle.summary().winner,0);
+});
 test('连击、错题回血、护盾与无视护盾的必杀技',() => {
   const battle = new Battle(words,{maxHp:450,timePerQuestion:0});
   battle.start(0);

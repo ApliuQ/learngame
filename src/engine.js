@@ -119,6 +119,7 @@ export class Battle {
     if (!valid) throw new Error('题库不足，无法开始对战');
     this.config = {...defaultConfig,...config};
     this.bot = bot;
+    this.turn = !bot && config.turnBased ? 0 : null;
     this.rng = rng;
     this.players = [0, 1].map(() => ({
       hp:this.config.maxHp, shields:this.config.shields, combo:0, best:0, charge:0,
@@ -132,7 +133,7 @@ export class Battle {
     this.started = this.now = now;
     this.pausedTotal = 0;
     this.deal(0, now);
-    this.deal(1, now);
+    if (this.turn === null) this.deal(1, now);
   }
   nextQuestion(side) {
     const other = this.players[1 - side];
@@ -226,11 +227,31 @@ export class Battle {
     if (other.hp === 0) this.finish(side);
     return {side,damage,shield};
   }
+  canUseSuper(side) {
+    const player = this.players[side];
+    return this.status === 'fighting' && player?.charge === this.config.superCharge && player.phase !== 'done' &&
+      (this.turn === null || this.turn === side && player.phase === 'answering');
+  }
   super(side, now) {
-    if (this.status !== 'fighting' || this.players[side]?.charge !== this.config.superCharge || this.players[side].phase === 'done') return;
+    if (!this.canUseSuper(side)) return;
     this.players[side].charge = 0;
     this.now = now;
     return {type:'super',...this.hit(side,this.config.superDamage,true)};
+  }
+  advanceTurn(now) {
+    if (this.status !== 'fighting' || this.turn === null) return;
+    const side = this.turn, player = this.players[side];
+    if (player.phase !== 'feedback') return;
+    const done = this.config.questionLimit && player.correct + player.wrong + player.timeouts >= this.config.questionLimit;
+    player.phase = done ? 'done' : 'waiting';
+    const next = this.players[1 - side].phase !== 'done' ? 1 - side : side;
+    this.now = now;
+    if (this.players[next].phase === 'done') {
+      this.finishByScore();
+      return {type:'limit',side};
+    }
+    this.turn = next;
+    this.deal(next,now);
   }
   tick(now) {
     if (this.status !== 'fighting') return [];
@@ -238,7 +259,9 @@ export class Battle {
     const events = [];
     for (const [side,player] of this.players.entries()) {
       if (this.status !== 'fighting') break;
+      if (this.turn !== null && side !== this.turn) continue;
       if (player.phase === 'feedback' && now >= player.feedbackUntil) {
+        if (this.turn !== null) continue;
         if (this.config.questionLimit && player.correct + player.wrong + player.timeouts >= this.config.questionLimit) {
           player.phase = 'done';
         } else this.deal(side,now);
@@ -274,7 +297,7 @@ export class Battle {
     const shift = now - this.pausedAt;
     this.pausedTotal += shift;
     for (const player of this.players) {
-      player.started += shift;
+      if (player.started != null) player.started += shift;
       player.feedbackUntil += shift;
     }
     if (this.bot) {

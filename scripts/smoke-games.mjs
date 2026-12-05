@@ -22,9 +22,10 @@ const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
 const arenaBotsOnly = only === 'arena-bots';
+const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -1235,8 +1236,50 @@ async function checkSceneLabels(name,cdp) {
   }
 }
 
-async function checkArenaBots(name,cdp) {
+async function checkArenaTurns(name,cdp) {
   const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp);
+  if (name === 'phone') await send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
+  await evaluate((prefix,profile) => {
+    const settings = JSON.parse(profile);
+    settings.config.maxHp = 1200;
+    settings.config.questionLimit = 5;
+    localStorage.setItem(prefix + 'settings',JSON.stringify(settings));
+  },prefix,profile);
+  await send('Page.navigate',{url:origin + '/?arena-turns#setup?arena=math&game=arena&step=heroes&kind=human'});
+  const launch = '.screen-setup > .actions .primary';
+  await wait(selector => document.querySelector(selector),launch);
+  await evaluate(() => {
+    const option = document.querySelector('option[value="turns"]');
+    option.parentElement.value = option.value;
+    option.parentElement.dispatchEvent(new Event('change'));
+  });
+  await use(launch,'touch');
+  const handoff = '[data-next-turn]:not([hidden])';
+  for (let question = 0; question < 10; question++) {
+    const side = question % 2;
+    await wait(side => document.querySelector('.fighter:not([hidden])')?.classList.contains('side-' + side) &&
+      document.querySelector('.fighter:not([hidden]) .options button:not(:disabled)'),side);
+    assert.equal(await evaluate(() => document.querySelectorAll('.fighter:not([hidden])').length),1);
+    assert.ok(await evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (!question) await capturePracticePage(cdp,'arena-turns',name);
+    const {index} = await evaluate(buttonFor,side,side === 0);
+    if (side === 0) await use('.side-0 .options button:nth-child(' + (index + 1) + ')','touch');
+    else {
+      const key = 'asdf'[index];
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key,code:'Key' + key.toUpperCase()});
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key,code:'Key' + key.toUpperCase()});
+    }
+    await wait(selector => document.querySelector(selector),handoff);
+    if (question === 1) assert.match(await evaluate(() => document.querySelector('.side-1 .feedback').textContent),/正确答案/);
+    await use(handoff,side === 0 ? 'touch' : 'keyboard');
+  }
+  assert.equal(await wait(() => document.querySelector('.result-title h2')?.textContent),'玩家一 获胜');
+  console.log(name + ' · arena-turns：触屏、键盘、错题反馈、轮流交接和结算正常');
+}
+
+async function checkArenaBots(name,cdp) {
+  const {send,evaluate,wait,errors} = cdp;
   const {use} = practiceControls(cdp);
   const method = name === 'phone' ? 'touch' : 'keyboard';
   const gamesToCheck = process.env.SMOKE_BOT_GAMES?.split(',') ?? Object.keys(games);
@@ -1250,9 +1293,16 @@ async function checkArenaBots(name,cdp) {
         localStorage.setItem(prefix + 'settings',JSON.stringify(settings));
       },prefix,profile,difficulty.id);
       const query = 'grade=2&subject=math&unit=' + encodeURIComponent('两位数加法') + '&game=' + id;
-      await send('Page.navigate',{url:origin + '/?bot=' + id + '-' + difficulty.id + '#setup?' + query + '&step=heroes&kind=bot'});
+      const attempt = '?bot=' + id + '-' + difficulty.id;
+      const {errorText} = await send('Page.navigate',{url:origin + '/' + attempt + '#setup?' + query + '&step=heroes&kind=bot'});
       const launch = '.screen-setup > .actions .primary';
-      await wait(selector => document.querySelector(selector),launch);
+      try {
+        assert.equal(errorText,undefined);
+        await wait((search,selector) => location.search === search && document.querySelector(selector),attempt,launch);
+      } catch (error) {
+        const screen = await evaluate(() => ({url:location.href,ready:document.readyState,text:document.body?.innerText.slice(0,400)}));
+        throw new Error(id + ' · ' + difficulty.name + '：对战设置未就绪 · ' + JSON.stringify({screen,errors}),{cause:error});
+      }
       assert.match(await evaluate(() => document.querySelector('.difficulty .selected strong').textContent),new RegExp(difficulty.name));
       await use(launch,method);
       const result = () => document.querySelector('.result-title h2')?.textContent;
@@ -1286,6 +1336,7 @@ async function checkArenaBots(name,cdp) {
       console.log(name + ' · ' + id + ' · ' + difficulty.name + '：获胜');
     }
   }
+  console.log(name + ' · arena-bots：' + gamesToCheck.length + ' 种玩法 × ' + difficulties.length + ' 档全部获胜');
 }
 
 async function check(name,[width,height,mobile],browser) {
@@ -1319,6 +1370,10 @@ async function check(name,[width,height,mobile],browser) {
     if (arenaBotsOnly) {
       mode = 'arena-bots';
       await checkArenaBots(name,cdp);
+    }
+    if (arenaTurnsOnly) {
+      mode = 'arena-turns';
+      await checkArenaTurns(name,cdp);
     }
     if (!only || sceneLabelsOnly) {
       mode = 'scene-labels';

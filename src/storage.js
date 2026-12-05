@@ -49,6 +49,7 @@ export function getSettings() {
     name1:typeof s.name1 === 'string' ? s.name1 : '',
     name2:typeof s.name2 === 'string' ? s.name2 : '',
     opponent:s.opponent === 'bot' ? 'bot' : 'human',
+    turnBased:s.turnBased === true,
     difficulty:difficulties.some(d => d.id === s.difficulty) ? s.difficulty : 'tongzhuo',
     mathFormat:Object.hasOwn(mathFormats,s.mathFormat) ? s.mathFormat : 'number',
     muted:s.muted === true, bgm:s.bgm !== false, vibration:s.vibration !== false,
