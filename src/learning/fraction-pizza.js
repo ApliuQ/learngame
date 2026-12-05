@@ -104,8 +104,12 @@ export function mount(container,ui) {
           button(String(i + 1),() => toggle(i),{'data-piece':i,'aria-label':'第 ' + (i + 1) + ' 片',
             'aria-pressed':String(selected.has(i)),class:selected.has(i) ? 'selected' : '',disabled:!!feedback}))));
       const correct = feedback?.actual === feedback?.expected;
-      if (feedback) panel.append(el('p',{role:'status'},(correct ? '正确！' : '还需调整。') +
-        ' 本单要给 ' + feedback.expected + ' / ' + pieces + ' 片加料。'));
+      if (feedback) {
+        const difference = feedback.expected - feedback.actual;
+        panel.append(el('p',{role:'status'},correct ? '正确！本单目标是 ' + feedback.expected + ' / ' + pieces + '。' :
+          '还需调整：已加 ' + feedback.actual + ' / ' + pieces + '，目标 ' + feedback.expected + ' / ' + pieces + '；' +
+          (difference > 0 ? '还差 ' : '多加了 ') + Math.abs(difference) + ' 片。'));
+      }
       panel.append(feedback ? button(correct ? '下一单' : '重新调整',advance,{class:'primary','data-continue':''}) :
         button('提交订单',submit,{class:'primary','data-submit':''}));
     }

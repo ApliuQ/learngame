@@ -102,7 +102,10 @@ export function mount(container,ui) {
         if (round.solved) {
           const seconds = clock.seconds();
           result = {seconds,improved:!seenHint && recordBest(level,seconds),supplied:!seenHint && sendSupply()};
-        } else if (round.cards.length === 1) message = '还没有得到 24，可撤销一步再试。';
+        } else if (round.cards.length === 1) {
+          message = '还没有得到 24：' + merged.text + ' = ' + (merged.d === 1 ? merged.n : merged.n + '/' + merged.d) +
+            '。可撤销一步再试。';
+        }
       }
     }
     draw(choice);
@@ -135,6 +138,7 @@ export function mount(container,ui) {
       picker('难度',Object.entries(twentyFourLevels).map(([key,value]) => [key,value.name]),level,value => {level = value; index = -1; next(false,'level');}),
       el('p',{class:'game-best'},'本难度最佳：' + (best ? best + ' 秒' : '—')),
       el('p',{class:'muted'},'本题原始牌：' + twentyFourLevels[level].puzzles[index].join('、')),
+      !result ? el('p',{class:'muted'},round.cards.length > 1 ? '还需合并 ' + (round.cards.length - 1) + ' 次。' : '四张原始牌均已用完。') : null,
       el('div',{class:'make-cards','aria-label':'数字牌'},cardChoice),
       el('div',{class:'actions','aria-label':'运算符号'},symbols.map((symbol,i) =>
         button(symbol,() => select(symbol),{'aria-label':['加','减','乘','除'][i],'aria-pressed':String(symbol === operation),

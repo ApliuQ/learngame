@@ -212,7 +212,8 @@ async function checkTwentyFour(name,cdp) {
   };
   for (const [a,op,b] of [[0,'+',1],[0,'+',1],[0,'+',1]]) await merge(a,op,b);
   const read = () => document.querySelectorAll('[data-card]').length;
-  assert.match(await evaluate(() => document.querySelector('.learning-session-body [role=status]').textContent),/还没有得到 24/);
+  assert.match(await evaluate(() => document.querySelector('.learning-session-body [role=status]').textContent),/还没有得到 24：.* = 11。/);
+  assert.match(await evaluate(() => document.querySelector('.learning-session-body').textContent),/四张原始牌均已用完/);
   await checkPracticeSession(cdp,use,method,read,4,name);
   await touch('[data-card="0"]');
   await key('+','Equal');
@@ -287,9 +288,13 @@ async function checkPizza(name,cdp) {
   await evaluate(() => document.querySelector('[data-learning="pizza"]').click());
   await wait(() => document.querySelector('.pizza-art'));
   await use('[data-submit]',method);
-  assert.match(await evaluate(() => document.querySelector('.learning-session-body').textContent),/还需调整/);
+  assert.match(await evaluate(() => document.querySelector('.learning-session-body').textContent),/还需调整：已加 0 \/ 2，目标 1 \/ 2；还差 1 片/);
   await use('[data-continue]',method);
   await use('[data-piece="0"]',method);
+  await use('[data-piece="1"]',method);
+  await use('[data-submit]',method);
+  assert.match(await evaluate(() => document.querySelector('.learning-session-body').textContent),/已加 2 \/ 2，目标 1 \/ 2；多加了 1 片/);
+  await use('[data-continue]',method);
   await checkPracticeSession(cdp,use,method,() => document.querySelector('.pizza-progress').textContent,'已加料 0 / 2 片',name);
   const space = async selector => {
     await evaluate(selector => document.querySelector(selector).focus(),selector);
@@ -734,6 +739,18 @@ async function checkNonogram(name,cdp) {
   await send('Page.navigate',{url:origin + '/?nonogram-regression#learning?play=nonogram'});
   await wait(() => document.querySelector('.nonogram-grid'));
   await use('[data-pixel="0-0"]',method);
+  assert.match(await evaluate(() => document.querySelector('.nonogram-grid tbody tr th').getAttribute('aria-label')),/符合线索/);
+  await use('.screen-learning header button:first-child',method);
+  await wait(() => document.querySelector('dialog[open] [data-keep-learning]'));
+  await use('[data-keep-learning]',method);
+  assert.ok(await evaluate(() => document.querySelector('[data-pixel="0-0"].painted') && !document.querySelector('dialog[open]')));
+  await use('.screen-learning header button:first-child',method);
+  await use('[data-leave-learning]',method);
+  await wait(() => document.querySelector('[data-learning="nonogram"]'));
+  await use('[data-learning="nonogram"]',method);
+  await wait(() => document.querySelector('.nonogram-grid'));
+  assert.equal(await evaluate(() => document.querySelectorAll('.nonogram-cell.painted').length),0);
+  await use('[data-pixel="0-0"]',method);
   await use('[data-nonogram-check]',method);
   assert.match(await evaluate(() => document.querySelector('.nonogram-status').textContent),/已符合.*行、.*列/);
   await checkPracticeSession(cdp,use,method,() => document.querySelectorAll('.nonogram-cell.painted').length,0,name);
@@ -746,6 +763,7 @@ async function checkNonogram(name,cdp) {
   await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
   await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await wait(() => document.querySelector('[data-pixel="0-2"].painted'));
+  assert.match(await evaluate(() => document.querySelector('.nonogram-grid tbody tr th').getAttribute('aria-label')),/符合线索/);
   const press = async (key,code) => {
     await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
     await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});

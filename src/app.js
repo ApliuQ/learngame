@@ -323,7 +323,13 @@ function learning(screen) {
   const requested = query.get('play');
   const id = Object.hasOwn(learningGames,requested) ? requested : '24';
   const {name,style,load} = learningGames[id];
-  screen.append(header('学习游戏 · ' + name));
+  let hasUnfinishedProgress;
+  screen.append(header('学习游戏 · ' + name,() => {
+    if (!hasUnfinishedProgress?.()) {go('home'); return;}
+    dialog('离开本轮？',(body,close) => body.append(el('p',null,'本轮尚未完成，离开会丢弃本轮进度。'),
+      el('div',{class:'actions'},button('继续游戏',close,{autofocus:true,'data-keep-learning':''}),
+        button('离开并丢弃',() => {close(); go('home');},{'data-leave-learning':''}))));
+  }));
   const panel = el('section',{class:'panel ' + style},'正在加载' + name + '…');
   screen.append(panel);
   const token = revision;
@@ -336,7 +342,8 @@ function learning(screen) {
   load().then(({mount}) => {
     if (token !== revision) return;
     dispose = mount(panel,{el,button,picker,sendSupply:() => fundAtlas('learning.' + id),getBest:level => getLearningBest(id,level),
-      recordBest:(level,score) => recordLearningBest(id,level,score)});
+      recordBest:(level,score) => recordLearningBest(id,level,score),
+      guardExit:predicate => {hasUnfinishedProgress = predicate;}});
   }).catch(failed).finally(() => clearTimeout(timer));
 }
 function classroom(screen) {
