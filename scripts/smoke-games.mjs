@@ -231,14 +231,15 @@ async function checkAtlas(name,cdp) {
   assert.equal(await evaluate(() => document.querySelectorAll('[data-region]').length),3);
   await wait(() => document.querySelector('.atlas-illustration')?.naturalWidth > 0);
   const capture = async label => {
-    assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+      !document.querySelector('.atlas-panel').textContent.includes('null')));
     const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
     await writeFile(resolve(output,'atlas-' + label + '-' + name + '.png'),Buffer.from(data,'base64'));
   };
   await capture('map');
   await click('[data-subject="math"]');
   await click('[data-launch]');
-  for (let turn = 0; turn < 4; turn++) {
+  const answerAtlas = async turn => {
     await wait(() => document.querySelector('[data-answer]'));
     const answer = await evaluate(() => {
       const prompt = document.querySelector('.atlas-question').textContent;
@@ -265,23 +266,45 @@ async function checkAtlas(name,cdp) {
       await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     }
     assert.match(await wait(() => document.querySelector('.atlas-feedback')?.textContent),/^正确！/);
+  };
+  for (let turn = 0; turn < 4; turn++) {
+    await answerAtlas(turn);
     if (!turn) await capture('feedback');
     await click('[data-advance]');
   }
   assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'信标已点亮！');
   await click('[data-map]');
   await click('[data-camp]');
+  assert.equal(await evaluate(() => document.querySelector('[data-chapter="1"]').disabled),true);
+  await click('[data-chapter="0"]');
+  for (let turn = 0; turn < 3; turn++) {
+    await wait(() => document.querySelector('[data-stance]'));
+    await click('[data-stance="' + (turn === 1 ? 'guard' : 'strike') + '"]');
+    await answerAtlas(turn);
+    if (turn === 1) {
+      assert.match(await evaluate(() => document.querySelector('.atlas-combat').textContent),/屏障展开/);
+      await evaluate(() => document.querySelector('.atlas-combat').scrollIntoView({block:'start'}));
+      await capture('guardian');
+    }
+    await click('[data-advance]');
+  }
+  assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'守卫已击退！');
+  await click('[data-map]');
+  assert.equal(await evaluate(() => document.querySelector('[data-chapter="1"]').disabled),false);
+  await click('[data-mission]');
   await evaluate(() => { window.beforeAtlasReload = true; });
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeAtlasReload &&
     document.querySelector('[data-subject="math"][aria-label="数学，已点亮"]') &&
     document.querySelector('.atlas-panel')?.textContent),/已建造：瞭望台/);
+  assert.equal(await evaluate(() => !!document.querySelector('[data-chapter-clear="0"]')),true);
+  assert.match(await evaluate(() => document.querySelector('[data-mission]').textContent),/今日奖励已领取/);
   if (!only) {
     await click('[data-claim-supply]');
     assert.equal(await evaluate(() => !!document.querySelector('[data-claim-supply]')),false);
     assert.match(await evaluate(() => document.querySelector('.atlas-panel').textContent),/补给已入库/);
   }
-  console.log(name + ' · atlas：远征两种输入、反馈、点亮信标、建造与重载正常');
+  console.log(name + ' · atlas：两种输入、信标、营地、章节守卫、每日委托与重载正常');
 }
 
 async function checkRobot(name,cdp) {

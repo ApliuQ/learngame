@@ -82,6 +82,11 @@ small,.muted { color:var(--muted); }
 .atlas-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; margin:.7rem 0; }
 .atlas-options button { min-height:3rem; overflow-wrap:anywhere; }
 .atlas-feedback small { display:block; margin-top:.35rem; }
+.atlas-story li + li { margin-top:1rem; }
+.atlas-combat { padding:.8rem; margin-block:.6rem; background:#242d50; border-radius:.65rem; }
+.atlas-combat label { display:block; margin-block:.3rem; }
+.atlas-combat progress { display:block; width:100%; accent-color:#82decc; }
+.atlas-combat [aria-pressed="true"] { border-color:#ffe180; color:#ffe180; }
 .robot-panel { max-width:52rem; margin:auto; }
 .robot-panel > :is(p,.field) { margin-block:.7rem; }
 .robot-grid { display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr)); gap:.2rem; max-width:27rem; padding:.4rem; background:#11172e; border-radius:.6rem; }

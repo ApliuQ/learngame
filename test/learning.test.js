@@ -7,6 +7,48 @@ import {buildFacility,claimSupplies,createAtlas,Expedition,litSubjects,pendingSu
 import {gradeSubjects,loadCurriculum} from '../src/curriculum.js';
 import {activeOutfit,equipOutfit} from '../src/learning/atlas-outfit.js';
 import {robotLevels,runRobot} from '../src/learning/robot.js';
+import {chapterOpen,chapters,claimMission,clearChapter,logMission,missionFor} from '../src/learning/atlas-campaign.js';
+
+test('星环纪事从已点亮的信标开启，首次击败守卫解锁下一章，委托每天可领一次',async () => {
+  const day = '2026-12-5', nextDay = '2026-12-6';
+  const baseline = createAtlas();
+  assert.equal(chapterOpen(baseline,0,1,'math'),false);
+  const atlas = logMission(recordExpedition(baseline,{grade:1,subject:'math',difficulty:'scout',correct:4,day}),day,'survey');
+  assert.equal(chapterOpen(atlas,0,1,'math'),true);
+  assert.equal(chapterOpen(atlas,1,1,'math'),false);
+  assert.equal(claimMission(atlas,day),atlas);
+  const {items} = await loadCurriculum(1,'math');
+  const voyage = new Expedition(items,'scout',() => .6,atlas,chapters[0]);
+  const correct = () => voyage.answer(voyage.round.question.answer);
+  correct();
+  assert.equal(voyage.guardian.hp,4);
+  voyage.advance();
+  voyage.guardian.stance = 'guard';
+  correct();
+  assert.equal(voyage.guardian.hull,7);
+  assert.equal(voyage.guardian.charged,true);
+  voyage.advance();
+  voyage.guardian.stance = 'strike';
+  correct();
+  assert.equal(voyage.won,true);
+  assert.equal(voyage.round.done,false);
+  const cleared = clearChapter(atlas,0,day);
+  assert.equal(chapterOpen(cleared,1,1,'math'),true);
+  assert.equal(clearChapter(cleared,0,day).crystals,cleared.crystals);
+  const claimed = claimMission(cleared,day);
+  assert.equal(claimed.crystals,cleared.crystals + 3);
+  assert.equal(claimMission(claimed,day),claimed);
+  assert.equal(missionFor(claimed,nextDay).claimed,false);
+  assert.equal(claimMission(claimed,nextDay),claimed);
+  const failed = new Expedition(items,'scout',() => .6,atlas,chapters[2]);
+  for (let i = 0; i < 4; i++) {
+    failed.answer((failed.round.question.answer + 1) % 4);
+    failed.advance();
+  }
+  assert.equal(failed.guardian.hull,0);
+  assert.equal(failed.finished,true);
+  assert.equal(failed.won,false);
+});
 
 test('积木机器人按顺序运行，转向不移动，重复前进仍检查每格',() => {
   const f = 'forward', l = 'left', r = 'right', twice = 'repeat';
