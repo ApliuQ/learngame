@@ -7,7 +7,8 @@ const origin = process.env.SITE_URL ?? 'http://localhost:5173';
 const chrome = process.env.CHROME_URL ?? 'http://localhost:9335';
 const output = resolve(process.argv[2] ?? 'screenshots');
 const only = process.env.SMOKE_GAME;
-const modes = only ? only.split(',') : Object.keys(games);
+const classroomOnly = only === 'classroom';
+const modes = classroomOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -69,6 +70,61 @@ function buttonFor(side,correct) {
   const index = buttons.findIndex(button => !button.disabled && !button.hidden &&
     (Number(button.textContent.replace(/[^\d-]/g,'')) === answer) === correct);
   return index < 0 ? null : {index};
+}
+
+async function checkClassroom(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?classroom-regression#classroom?grade=2&subject=math&unit=' + encodeURIComponent('表内除法')});
+  await wait(() => document.querySelector('.classroom-settings'));
+  await evaluate(() => {
+    const controls = document.querySelectorAll('.classroom-settings select');
+    for (const [index,value] of [[0,'4'],[2,'4']]) {
+      controls[index].value = value;
+      controls[index].dispatchEvent(new Event('change'));
+    }
+    document.querySelector('.classroom-content .primary').click();
+  });
+  const viewport = await send('Page.getLayoutMetrics');
+  for (let turn = 0; turn < 4; turn++) {
+    const {label,index} = await evaluate(turn => {
+      const panel = document.querySelector('.classroom-content');
+      const prompt = panel.querySelector('.classroom-prompt').textContent;
+      if (!prompt.includes('÷')) throw new Error('出现了非除法题：' + prompt);
+      const [a,b] = prompt.match(/\d+/g).map(Number);
+      const options = [...panel.querySelectorAll('.classroom-options button')];
+      const answer = options.findIndex(button => +button.textContent.split(' · ')[1] === a/b);
+      return {label:panel.querySelector('.active-team').textContent,index:turn === 3 ? (answer + 1) % 4 : answer};
+    },turn);
+    assert.match(label,new RegExp('^' + '一二三四'[turn] + '队'));
+    assert.ok(index >= 0);
+    if (turn === 0) {
+      assert.ok(await evaluate(() => !document.querySelector('.classroom-content').textContent.includes('null') &&
+        document.documentElement.scrollWidth <= window.innerWidth + 1));
+      const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:true,clip:{
+        x:0,y:0,width:viewport.cssLayoutViewport.clientWidth,
+        height:viewport.cssContentSize.height,scale:1,
+      }});
+      await writeFile(resolve(output,'classroom-' + name + '.png'),Buffer.from(data,'base64'));
+    }
+    if (turn % 2 === 0) {
+      const key = 'asdf'[index], code = 'Key' + key.toUpperCase();
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+    } else {
+      const point = await evaluate(index => {
+        const button = document.querySelectorAll('.classroom-options button')[index];
+        button.scrollIntoView({block:'center'});
+        const r = button.getBoundingClientRect();
+        return {x:r.x + r.width / 2,y:r.y + r.height / 2};
+      },index);
+      await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+      await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }
+    assert.match(await wait(() => document.querySelector('.classroom-feedback')?.textContent),turn === 3 ? /正确答案/ : /^答对/);
+    await evaluate(() => document.querySelector('.classroom-content .primary').click());
+  }
+  assert.equal(await evaluate(() => document.querySelector('.classroom-content > p').textContent),'一队、二队、三队并列');
+  console.log(name + ' · classroom：选单元、四队轮流、触控、键盘、截图和并列结算正常');
 }
 
 async function check(name,[width,height,mobile],browser) {
@@ -172,6 +228,10 @@ async function check(name,[width,height,mobile],browser) {
       }
       console.log(name + ' · ' + mode + '：触控、键盘、截图、结算、重载存档正常');
     }
+    if (!only || classroomOnly) {
+      mode = 'classroom';
+      await checkClassroom(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -189,7 +249,8 @@ try {
   const outcomes = await Promise.allSettled(selected.map(name => check(name,viewports[name],browser)));
   const failures = outcomes.flatMap(outcome => outcome.status === 'rejected' ? [outcome.reason] : []);
   if (failures.length) throw new AggregateError(failures,'Chrome 回归失败');
-  console.log('Chrome：' + selected.length + ' 种尺寸 × ' + modes.length + ' 种玩法，均使用两种输入方式');
+  if (modes.length) console.log('Chrome：' + selected.length + ' 种尺寸 × ' + modes.length + ' 种玩法，均使用两种输入方式');
+  if (!only || classroomOnly) console.log('Chrome：课堂模式覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }
