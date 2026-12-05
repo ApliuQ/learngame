@@ -1,5 +1,3 @@
-import {subjectItems, subjectNames} from './subjects.js';
-
 export const arenas = {
   word:{name:'单词擂台',icon:'📚',description:'看图学词 · 英汉互译'},
   math:{name:'数学擂台',icon:'🧮',description:'两位数加减法 · 进位与退位'},
@@ -12,20 +10,8 @@ export const arenas = {
 };
 export const mathFormats = {number:'输入数字',choice:'四选一'};
 export const usesNumbers = arena => arena === 'math' || arena === 'grade2';
-export const mixedGroups = ['arithmetic','multiply','word',...Object.keys(subjectNames)];
-const gradeWords = [
-  ['cat','猫'],['dog','狗'],['fish','鱼'],['bird','鸟'],['rabbit','兔子'],['duck','鸭'],
-  ['red','红色'],['blue','蓝色'],['green','绿色'],['yellow','黄色'],['black','黑色'],['white','白色'],
-  ['book','书'],['pencil','铅笔'],['bag','书包'],['desk','课桌'],['ruler','尺子'],['chair','椅子'],
-  ['apple','苹果'],['banana','香蕉'],['milk','牛奶'],['egg','鸡蛋'],['cake','蛋糕'],['water','水'],
-].map(([en,zh]) => ({en,zh}));
-
+export const mixedGroups = ['arithmetic','multiply','word','chinese','science','civics','music','art'];
 const add = '+', subtract = '−', multiply = '×';
-function makeProblem(terms, operation, result, limit) {
-  const kind = 'math';
-  const item = {kind,terms,operation,result,limit,expression:terms.join(' ' + operation + ' ')};
-  return {...item,explanation:explainArithmetic(item)};
-}
 export const questionKey = item => item.kind === 'subject' ? 'subject:' + item.id :
   item.kind === 'math' ? 'math:' + item.expression : item.en.trim().toLowerCase();
 export const questionGroup = item => item.kind === 'subject' ? item.subject :
@@ -46,58 +32,12 @@ export function practiceSummary(arena, level) {
   return arenas[arena]?.description || '';
 }
 
-function takeSample(items, count, rng) {
+export function takeSample(items, count, rng) {
   for (let i = 0, length = Math.min(items.length,count); i < length; i++) {
     const j = i + Math.floor(rng() * (items.length - i));
     [items[i],items[j]] = [items[j],items[i]];
   }
   return items.slice(0,count);
-}
-function pairs(min, limit, operation, level, rng, count = 18, usable = () => true) {
-  const candidates = [];
-  for (let a = min; a <= 99; a++) {
-    for (let b = min; b <= 99; b++) {
-      const plus = operation === add;
-      const result = plus ? a + b : a - b;
-      if (result < 0 || result > limit || !usable(result)) continue;
-      const regroup = plus ? a % 10 + b % 10 >= 10 : a % 10 < b % 10;
-      if (level != null && (level <= 10 && regroup || level > 10 && level <= 20 && !regroup)) continue;
-      candidates.push([a,b,result]);
-    }
-  }
-  return takeSample(candidates,count,rng).map(([a,b,result]) => makeProblem([a,b],operation,result,limit));
-}
-function chains(operation, rng) {
-  const candidates = pairs(10,99,operation,null,rng,16,value => operation === add ? value <= 89 : value >= 10);
-  return candidates.map(({terms,result}) => {
-    const plus = operation === add;
-    const maximum = plus ? 99 - result : result;
-    const third = 10 + Math.floor(rng() * (maximum - 9));
-    return makeProblem([...terms,third],operation,plus ? result + third : result - third,99);
-  });
-}
-function tables(level, rng) {
-  const maximum = level == null || level > 20 ? 9 : level <= 10 ? 5 : 7;
-  const candidates = [];
-  for (let a = 1; a <= maximum; a++) {
-    for (let b = 1; b <= maximum; b++) candidates.push(makeProblem([a,b],multiply,a*b,81));
-  }
-  return takeSample(candidates,24,rng);
-}
-export function practiceItems(arena, level, rng = Math.random) {
-  if (arena === 'math') {
-    const basic = [add,subtract].flatMap(op => {
-      if (level == null || level > 20) return [...pairs(10,99,op,1,rng,9),...pairs(10,99,op,11,rng,9)];
-      return pairs(10,99,op,level,rng);
-    });
-    return level > 30 ? [...basic,...chains(add,rng),...chains(subtract,rng)] : basic;
-  }
-  if (arena === 'grade2') {
-    return [add,subtract].flatMap(op => [...pairs(1,100,op,1,rng,8),...pairs(1,100,op,11,rng,8)])
-      .concat(tables(level,rng),gradeWords,Object.keys(subjectNames).flatMap(subject => subjectItems(subject,level)));
-  }
-  if (Object.hasOwn(subjectNames,arena)) return subjectItems(arena,level);
-  throw new Error('单词擂台需要选择词表');
 }
 export function numericQuestion(item, format, rng) {
   const {result,limit,operation,terms} = item;

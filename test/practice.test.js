@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {arenas, mixedGroups, numericQuestion, practiceItems, questionGroup, questionKey} from '../src/practice.js';
+import {arenas, mixedGroups, numericQuestion, questionGroup, questionKey} from '../src/practice.js';
+import {practiceItems} from '../src/legacy-practice.js';
 import {subjectBanks} from '../src/subjects.js';
 import {Battle} from '../src/engine.js';
 import {getProgress, getRecords, getWrongBook, recordSolo} from '../src/storage.js';

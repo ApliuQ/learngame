@@ -3,10 +3,10 @@ import {Battle, ClassroomRound, campaignChapters, canPlay, chapterSize, earnedSt
 import {allLists, badges, dayKey, deleteList, exportLists, getBestScores, getProfile, getProgress, getRecords, getSettings, getWrongBook,
   importLists, parseWords, putSettings, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
-import {arenas, explainQuestion, mathFormats, practiceItems, practiceSummary, questionKey, usesNumbers} from './practice.js';
-import {subjectNames} from './subjects.js';
+import {arenas, explainQuestion, mathFormats, practiceSummary, questionKey, usesNumbers} from './practice.js';
 import {boardRoute, games, SideGame, mazeChoices, mazeRoute, snakeRoute, warmupRules} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
+import {portrait} from './portraits.js';
 
 const app = document.getElementById('app');
 let settings = getSettings(), dispose = () => {}, route = '', draftDirty = false, arena = 'word', game = 'arena';
@@ -178,7 +178,7 @@ function setSetupStep(step) {
 }
 function heroArt(hero, large = false) {
   return el('div',{class:'hero-art' + (large ? ' hero-large' : ''),style:'--hero:' + hero.color,'aria-hidden':true},
-    el('span',{class:'hero-glyph'},hero.icon));
+    portrait(hero.id));
 }
 function showGuide() {
   dialog('新手指南',(body,close) => {
@@ -505,10 +505,10 @@ function setup(screen) {
 function mathFormatPicker() {
   return picker('数学作答方式',Object.entries(mathFormats),settings.mathFormat,mathFormat => store({mathFormat}));
 }
-function createMatch(list, kind, bot, hero2, name2, level, bank, daily) {
+function createMatch(list, kind, bot, hero2, name2, level, bank, daily, legacyItems) {
   const isWord = customWords();
   return {arena,game,list,kind,bot,level,daily,unit,saveKey:saveKey(),name:arenaName(),isWord,
-    items:bank?.items ?? (isWord ? list.words : practiceItems(arena,level)),
+    items:bank?.items ?? (isWord ? list.words : legacyItems),
     topic:bank ? bank.units.slice(0,2).join(' · ') : isWord ? list.name : contents(level),heroes:[heroFor(settings.hero1),heroFor(hero2)],
     names:[settings.name1 || '玩家一',name2 || '玩家二'],
     config:{...settings.config,arena,curriculum:!!bank,mathFormat:numberFormat() ? settings.mathFormat : 'choice',
@@ -518,15 +518,20 @@ function createMatch(list, kind, bot, hero2, name2, level, bank, daily) {
 }
 async function begin(list, kind, bot, hero2, name2, level, daily) {
   const token = ++revision;
-  let bank;
+  let bank, legacyItems;
   try {
     if (grade) bank = await loadCurriculum(grade,subject,level,unit);
+    else if (!customWords()) {
+      const {practiceItems} = await import('./legacy-practice.js');
+      if (token !== revision) return;
+      legacyItems = practiceItems(arena,level);
+    }
   } catch {
     if (token === revision) toast('无法读取题库，请联网后重试');
     return;
   }
   if (token !== revision) return;
-  activeMatch = createMatch(list,kind,bot,hero2,name2,level,bank,daily);
+  activeMatch = createMatch(list,kind,bot,hero2,name2,level,bank,daily,legacyItems);
   go('battle');
 }
 function levels(screen) {
@@ -816,8 +821,13 @@ function battle(screen) {
       screen.append(header(arenaName()),el('p',{class:'panel'},'请先从首页开始一局。'));
       return;
     }
-    const selected = arena === 'word' ? listFor(settings.listId) : null;
-    const list = arena !== 'word' ? null : selected && canPlay(selected.words) ? selected : allLists()[0];
+    if (arena !== 'word') {
+      screen.append(header(arenaName()),el('p',{class:'panel'},'正在准备题库…'));
+      begin(null,'human',null,settings.hero2,settings.name2);
+      return;
+    }
+    const selected = listFor(settings.listId);
+    const list = selected && canPlay(selected.words) ? selected : allLists()[0];
     activeMatch = createMatch(list,'human',null,settings.hero2,settings.name2);
   }
   const match = activeMatch;
@@ -951,7 +961,7 @@ function battle(screen) {
         ui.prompt.classList.toggle('math-prompt',isMath);
         ui.prompt.classList.toggle('subject-prompt',isSubject);
         ui.retry.textContent = q.retry ? (isMath || isSubject ? '错题再挑战' : '错词再挑战') :
-          isSubject ? (match.arena === 'grade2' ? subjectNames[q.word.subject] + ' · ' : '') + q.word.topic :
+          isSubject ? (match.arena === 'grade2' ? subjects[q.word.subject] + ' · ' : '') + q.word.topic :
           q.word.topic || (match.arena === 'grade2' ? (isMath ? (q.word.operation === '×' ? '乘法口诀' : '加减法') : '英语') : '');
         ui.choices.hidden = numeric;
         ui.keypad.hidden = !numeric;
