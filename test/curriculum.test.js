@@ -56,6 +56,21 @@ test('一年级语文包含按识字课文组织的拼音和汉字结构练习',
   assert.equal(compose.answer,'明');
 });
 
+test('一年级道德与法治、科学与美术包含至少百题，按教材主题组织',async () => {
+  const samples = [
+    ['civics','平平安安回家来','过街指示灯为红色','留在人行道上等待通行信号'],
+    ['science','我们的感觉器官','闻切开的橙子有什么气味','鼻子'],
+    ['art','生肖大家庭','没有四肢，身体细长','蛇'],
+  ];
+  for (const [subject,topic,clue,answer] of samples) {
+    const {items,units} = await loadCurriculum(1,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt.endsWith('：' + clue))?.answer,answer);
+  }
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
