@@ -152,6 +152,15 @@ test('四年级美术和体育与健康各有至少百题，覆盖教材主题',
   }
 });
 
+test('五年级科学有至少百题，覆盖热传递和简单机械等主题',async () => {
+  const {items,units} = await loadCurriculum(5,'science');
+  assert.ok(items.length >= 100);
+  assert.ok(units.includes('制作省力装置'));
+  assert.equal(items.find(item => item.topic === '烧水中的热传递' && item.prompt ===
+    '选最直接解释所述传热现象的原理：水在锅底受热后向上运动，较冷的水下沉')?.answer,
+    '水通过流动产生热对流');
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
