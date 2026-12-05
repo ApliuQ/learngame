@@ -16,6 +16,17 @@ import {coordinates,destination,geoLevels,latLabel,lonLabel} from '../src/learni
 import {practiceClock} from '../src/learning/session.js';
 import {displayYear,firstInversion,timelineLevels} from '../src/learning/timeline.js';
 import {leverLevels,leverTorques} from '../src/learning/lever.js';
+import {spellMarks,spellingLevels} from '../src/learning/spelling.js';
+
+test('拼写塔先标记准确位置，重复字母只能使用一次',() => {
+  assert.deepEqual(spellMarks('apple','ppppp'),['miss','exact','exact','miss','miss']);
+  assert.deepEqual(spellMarks('book','oooo'),['miss','exact','exact','miss']);
+  assert.deepEqual(spellMarks('book','obok'),['near','near','exact','exact']);
+  for (const [i,{words}] of Object.values(spellingLevels).entries()) {
+    assert.equal(words.length,3);
+    for (const [word] of words) assert.deepEqual(spellMarks(word,word),Array(i + 4).fill('exact'));
+  }
+});
 
 test('杠杆实验三档每项只有一个平衡点，挑战累加两个左力矩',() => {
   assert.deepEqual(leverTorques([2,3,2,2],4),[8,8]);

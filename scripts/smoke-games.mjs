@@ -20,6 +20,7 @@ const clockOnly = only === 'clock';
 const geographyOnly = only === 'geography';
 const timelineOnly = only === 'timeline';
 const leverOnly = only === 'lever';
+const spellingOnly = only === 'spelling';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
@@ -27,7 +28,7 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -1078,6 +1079,48 @@ async function checkLever(name,cdp) {
   console.log(name + ' · lever：三档通关、力矩反馈、暂停、重开、返回和刷新存档正常');
 }
 
+async function checkSpelling(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const status = () => document.querySelector('.spell-panel .learning-session-body [role="status"]')?.textContent;
+  const key = async value => {
+    if (method === 'touch') return use('[data-spell-key="' + value + '"]',method);
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key:value,code:value.length === 1 ? 'Key' + value.toUpperCase() : value});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key:value,code:value.length === 1 ? 'Key' + value.toUpperCase() : value});
+  };
+  const submit = async guess => {
+    for (const letter of guess) await key(letter);
+    await key('Enter');
+  };
+  await send('Page.navigate',{url:origin + '/?spelling#learning?play=spelling'});
+  await wait(() => document.querySelector('[data-spell-title]'));
+  await key('b');
+  await checkPracticeSession(cdp,use,method,status,'还可提交 6 次',name);
+  for (const [id,words] of Object.entries({easy:['book','fish','milk'],medium:['apple','plant','clock'],hard:['banana','pencil','rabbit']})) {
+    await level(id);
+    if (method === 'keyboard') await evaluate(() => document.activeElement.blur());
+    for (const [i,word] of words.entries()) {
+      if (id === 'easy' && i === 0) {
+        await key('x');
+        await key('Backspace');
+        await submit('oooo');
+        assert.equal(await evaluate(() => document.querySelectorAll('.spell-row .spell-exact').length),2);
+        await capturePracticePage(cdp,'spelling',name);
+      }
+      await submit(word);
+      assert.equal(await evaluate(status),'拼对了：' + word);
+      await use('[data-spell-next]',method);
+    }
+    assert.match(await evaluate(status),new RegExp('拼出 3 / 3 个单词，共提交 ' + (id === 'easy' ? 4 : 3) + ' 次'));
+    await checkPracticeReturn(cdp,use,method,'spelling');
+  }
+  await evaluate(() => {window.beforeSpellingReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeSpellingReload && document.querySelector('.spell-panel .game-best')?.textContent),/提交 4 次/);
+  console.log(name + ' · spelling：三档通关、重复字母反馈、退格、暂停、重开和刷新存档正常');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -1687,6 +1730,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'lever';
       await checkLever(name,cdp);
     }
+    if (!only || spellingOnly) {
+      mode = 'spelling';
+      await checkSpelling(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -1719,6 +1766,7 @@ try {
   if (!only || geographyOnly) console.log('Chrome：经纬领航覆盖 ' + selected.length + ' 种尺寸');
   if (!only || timelineOnly) console.log('Chrome：时序档案馆覆盖 ' + selected.length + ' 种尺寸');
   if (!only || leverOnly) console.log('Chrome：支点实验室覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || spellingOnly) console.log('Chrome：单词拼写塔覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }
