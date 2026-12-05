@@ -18,8 +18,9 @@ const nonogramOnly = only === 'nonogram';
 const clockOnly = only === 'clock';
 const geographyOnly = only === 'geography';
 const arenaEdgesOnly = only === 'arena-edges';
+const arenaRecoveryOnly = only === 'arena-recovery';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || arenaEdgesOnly ? [] : only ? only.split(',') : Object.keys(games);
+  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -1044,6 +1045,75 @@ async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   console.log('phone · arena-edges：320×640 七年级地理选项无需滚屏，暂停常驻、真实后台暂停、转屏、连点与空/两题单元限制正常');
 }
 
+async function checkArenaRecovery(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
+  await evaluate((prefix,profile) => {
+    const settings = JSON.parse(profile);
+    settings.config.questionLimit = 0;
+    localStorage.setItem(prefix + 'settings',JSON.stringify(settings));
+  },prefix,profile);
+  const query = 'grade=2&subject=math&unit=' + encodeURIComponent('两位数加法');
+  await send('Page.navigate',{url:origin + '/?arena-recovery#setup?' + query + '&game=shoot&step=heroes&kind=bot'});
+  const launch = '.screen-setup > .actions .primary';
+  await wait(selector => document.querySelector(selector),launch);
+  await use(launch,method);
+  const answer = async () => {
+    const {index} = await wait(buttonFor,0,true);
+    await use('.side-0 .options button:nth-child(' + (index + 1) + ')',method);
+    await wait(() => document.querySelector('.side-0 .feedback')?.textContent === '答对！' &&
+      !document.querySelector('.side-0 .options button:not(:disabled)'));
+  };
+  await answer();
+  await wait(() => document.querySelector('.game-progress').textContent === '1 / 6 击落');
+  await send('Page.reload',{ignoreCache:true});
+  await wait(() => document.querySelector('[data-replay-match]'));
+  assert.match(await evaluate(() => document.querySelector('.screen-battle .panel').textContent),/不会恢复已答题目/);
+  await use('[data-replay-match]',method);
+  await wait(buttonFor,0,true);
+  assert.equal(await evaluate(() => document.querySelector('.game-progress').textContent),'0 / 6 击落');
+  assert.match(await evaluate(() => document.querySelector('.side-1 h2').textContent),/电脑/);
+  for (let i = 0; i < 6; i++) await answer();
+  const result = () => document.querySelector('.result-title')?.textContent;
+  const settled = await wait(result);
+  assert.match(settled,/你赢了.*1 胜 0 负/);
+  const profileBefore = await evaluate(prefix => localStorage.getItem(prefix + 'profile'),prefix);
+  await evaluate(() => {window.beforeResultReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  await wait(() => !window.beforeResultReload && document.querySelector('.result-title'));
+  assert.equal(await evaluate(result),settled);
+  assert.equal(await evaluate(prefix => localStorage.getItem(prefix + 'profile'),prefix),profileBefore);
+  await capturePracticePage(cdp,'restored-result',name);
+  await use('.screen-result > .actions button.primary',method);
+  await wait(buttonFor,0,true);
+  assert.match(await evaluate(() => document.querySelector('.side-1 h2').textContent),/电脑/);
+
+  const homeHash = '#home?' + query + '&game=race';
+  await send('Page.navigate',{url:origin + '/?arena-warmup' + homeHash});
+  await wait(() => document.querySelector('.game-picker'));
+  const beginWarmup = async () => {
+    await evaluate(() => [...document.querySelectorAll('.home-body button')].find(button => button.textContent === '新手指南').click());
+    await evaluate(() => document.querySelector('dialog .primary').click());
+    await wait(buttonFor,0,true);
+  };
+  await beginWarmup();
+  await use('.battle-bar > button:first-child',method);
+  await evaluate(() => [...document.querySelectorAll('.pause button')].find(button => button.textContent === '退出').click());
+  assert.equal(await evaluate(() => decodeURIComponent(location.hash)),decodeURIComponent(homeHash));
+  await wait(() => document.querySelector('.game-picker'));
+  await beginWarmup();
+  for (let i = 0; i < 5; i++) await answer();
+  await delay(13000);
+  assert.match(await wait(result),/热身完成.*不计正式成绩或奖励/);
+  await use(name === 'desktop' ? '.screen-result header button:first-child' : '.screen-result > .actions button:last-child',method);
+  await wait(() => document.querySelector('.game-picker'));
+  assert.equal(await evaluate(() => decodeURIComponent(location.hash)),decodeURIComponent(homeHash));
+  const best = await evaluate(prefix => JSON.parse(localStorage.getItem(prefix + '2.math.best')),prefix);
+  assert.deepEqual(best,{shoot:6});
+  assert.equal(await evaluate(prefix => localStorage.getItem(prefix + 'profile'),prefix),profileBefore);
+  console.log(name + ' · arena-recovery：原设置重开、结算重载不重复领奖、热身退出/完成还原玩法并隔离正式成绩');
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -1063,6 +1133,10 @@ async function check(name,[width,height,mobile],browser) {
     if (arenaEdgesOnly) {
       mode = 'arena-edges';
       await checkArenaEdges(cdp,browser,browserContextId,targetId);
+    }
+    if (arenaRecoveryOnly) {
+      mode = 'arena-recovery';
+      await checkArenaRecovery(name,cdp);
     }
     for (const [round,id] of modes.entries()) {
       mode = id;
