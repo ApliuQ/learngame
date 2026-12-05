@@ -7,6 +7,123 @@ import {buildFacility,claimSupplies,createAtlas,Expedition,litSubjects,pendingSu
 import {gradeSubjects,loadCurriculum} from '../src/curriculum.js';
 import {activeOutfit,equipOutfit} from '../src/learning/atlas-outfit.js';
 import {robotLevels,runRobot} from '../src/learning/robot.js';
+import {chapterOpen,chapters,claimMission,clearChapter,logMission,missionFor} from '../src/learning/atlas-campaign.js';
+import {circuitLevels,initialCircuit,readCircuit} from '../src/learning/circuit.js';
+import {checkChange,denominations,marketLevels,totalChange} from '../src/learning/market.js';
+import {clues,matches,nonogramLevels,runs} from '../src/learning/nonogram.js';
+import {clockLevels,dialValue,hourAngle,targetTime} from '../src/learning/clock.js';
+import {coordinates,destination,geoLevels,latLabel,lonLabel} from '../src/learning/geography.js';
+
+test('经纬领航路线正确跨越赤道或本初子午线，落点位于该档经纬网',() => {
+  assert.deepEqual(geoLevels.easy.tasks.map(destination),[[30,60],[-30,-30],[0,90]]);
+  assert.deepEqual(geoLevels.medium.tasks.map(destination),[[30,30],[60,-60],[-30,0]]);
+  assert.deepEqual(geoLevels.hard.tasks.map(destination),[[40,60],[-40,-60],[0,80]]);
+  assert.equal(latLabel(0),'赤道 0°');
+  assert.equal(lonLabel(-60),'西经 60°');
+  for (const {tasks,step} of Object.values(geoLevels)) {
+    const {lats,lons} = coordinates(step);
+    for (const task of tasks) {
+      for (const [lat,lon] of [destination(task),...(task.start ? [task.start] : [])]) {
+        assert.ok(lats.includes(lat));
+        assert.ok(lons.includes(lon));
+      }
+    }
+  }
+});
+
+test('钟楼跨小时和十二点折返，时针随分钟移动且表盘从顶部顺时针读数',() => {
+  assert.deepEqual(clockLevels.hard.orders.map(targetTime),[{hour:5,minute:6},{hour:12,minute:13},{hour:1,minute:12}]);
+  assert.deepEqual(targetTime({hour:12,minute:0}),{hour:12,minute:0});
+  assert.equal(hourAngle(9,30),285);
+  assert.equal(hourAngle(12,30),15);
+  assert.deepEqual([[0,-1],[1,0],[0,1],[-1,0]].map(([x,y]) => dialValue(x,y,60)),[0,15,30,45]);
+  assert.equal(dialValue(-1,-1,12),11);
+});
+
+test('数织以连续格数作为线索，三档题目各有唯一解',() => {
+  assert.deepEqual(runs('##x###.#'),[2,3,1]);
+  assert.deepEqual(runs('xx..'),[0]);
+  for (const [id,{pattern}] of Object.entries(nonogramLevels)) {
+    const expected = clues(pattern), size = pattern.length;
+    assert.ok(matches(pattern.map(row => row.replaceAll('.','x')),expected),id);
+    assert.equal(matches(pattern.map(row => row.replaceAll('#','.')),expected),false,id);
+    const lines = Array.from({length:2 ** size},(_,n) => n.toString(2).padStart(size,'0').replaceAll('1','#').replaceAll('0','.'));
+    const options = nums => lines.filter(line => runs(line).join() === nums.join());
+    const rows = expected.rows.map(options);
+    const count = (row,columns) => row === size ? 1 : rows[row].reduce((sum,line) => {
+      const next = columns.map((choices,column) => choices.filter(choice => choice[row] === line[column]));
+      return sum + (next.every(choices => choices.length) ? count(row + 1,next) : 0);
+    },0);
+    assert.equal(count(0,expected.columns.map(options)),1,id);
+  }
+});
+
+test('零钱小铺每单都有库存内的找零方案，不足、超额和超库存均不能提交',() => {
+  const feasible = (order,i = 0,pieces = []) => i === denominations.length ? checkChange(order,pieces) === 'exact' :
+    Array.from({length:(order.stock[i] ?? 0) + 1},(_,count) => count).some(count => feasible(order,i + 1,[...pieces,count]));
+  for (const {orders} of Object.values(marketLevels)) for (const order of orders) assert.ok(feasible(order),order.name);
+  const {orders:[order]} = marketLevels.easy;
+  assert.equal(checkChange(order,[0,0,1,0,0,0,0]),'exact');
+  assert.equal(checkChange(order,[0,0,0,1,0,0,0]),'short');
+  assert.equal(checkChange(order,[0,0,1,1,0,0,0]),'over');
+  assert.equal(checkChange(order,[0,0,2,0,0,0,0]),'stock');
+  assert.equal(totalChange([0,0,0,1,1,1,1]),180);
+});
+
+test('电路必须经双向对接的导线和灯泡返回电池，断开的开关阻止导通',() => {
+  for (const [id,{board}] of Object.entries(circuitLevels)) {
+    const start = initialCircuit(board);
+    const solution = start.map(() => 0);
+    assert.equal(readCircuit(board,start,true).lit,false,id);
+    const {lit,active} = readCircuit(board,solution,true);
+    assert.equal(lit,true,id);
+    assert.equal(active.size,board.flat().filter(tile => tile && (id !== 'hard' || tile !== board[1][2])).length);
+    assert.equal(readCircuit(board,solution,false).lit,id === 'easy');
+  }
+  const {board} = circuitLevels.easy;
+  assert.equal(readCircuit(board.map(row => [...row]).map((row,i) => i === 1 ? [row[0],null,row[2]] : row),[0,0,0,0,0,0],true).lit,false);
+});
+
+test('星环纪事从已点亮的信标开启，首次击败守卫解锁下一章，委托每天可领一次',async () => {
+  const day = '2026-12-5', nextDay = '2026-12-6';
+  const baseline = createAtlas();
+  assert.equal(chapterOpen(baseline,0,1,'math'),false);
+  const atlas = logMission(recordExpedition(baseline,{grade:1,subject:'math',difficulty:'scout',correct:4,day}),day,'survey');
+  assert.equal(chapterOpen(atlas,0,1,'math'),true);
+  assert.equal(chapterOpen(atlas,1,1,'math'),false);
+  assert.equal(claimMission(atlas,day),atlas);
+  const {items} = await loadCurriculum(1,'math');
+  const voyage = new Expedition(items,'scout',() => .6,atlas,chapters[0]);
+  const correct = () => voyage.answer(voyage.round.question.answer);
+  correct();
+  assert.equal(voyage.guardian.hp,4);
+  voyage.advance();
+  voyage.guardian.stance = 'guard';
+  correct();
+  assert.equal(voyage.guardian.hull,7);
+  assert.equal(voyage.guardian.charged,true);
+  voyage.advance();
+  voyage.guardian.stance = 'strike';
+  correct();
+  assert.equal(voyage.won,true);
+  assert.equal(voyage.round.done,false);
+  const cleared = clearChapter(atlas,0,day);
+  assert.equal(chapterOpen(cleared,1,1,'math'),true);
+  assert.equal(clearChapter(cleared,0,day).crystals,cleared.crystals);
+  const claimed = claimMission(cleared,day);
+  assert.equal(claimed.crystals,cleared.crystals + 3);
+  assert.equal(claimMission(claimed,day),claimed);
+  assert.equal(missionFor(claimed,nextDay).claimed,false);
+  assert.equal(claimMission(claimed,nextDay),claimed);
+  const failed = new Expedition(items,'scout',() => .6,atlas,chapters[2]);
+  for (let i = 0; i < 4; i++) {
+    failed.answer((failed.round.question.answer + 1) % 4);
+    failed.advance();
+  }
+  assert.equal(failed.guardian.hull,0);
+  assert.equal(failed.finished,true);
+  assert.equal(failed.won,false);
+});
 
 test('积木机器人按顺序运行，转向不移动，重复前进仍检查每格',() => {
   const f = 'forward', l = 'left', r = 'right', twice = 'repeat';

@@ -12,7 +12,13 @@ const learningOnly = only === '24';
 const pizzaOnly = only === 'pizza';
 const atlasOnly = only === 'atlas';
 const robotOnly = only === 'robot';
-const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly ? [] : only ? only.split(',') : Object.keys(games);
+const circuitOnly = only === 'circuit';
+const marketOnly = only === 'market';
+const nonogramOnly = only === 'nonogram';
+const clockOnly = only === 'clock';
+const geographyOnly = only === 'geography';
+const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
+  clockOnly || geographyOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -231,14 +237,15 @@ async function checkAtlas(name,cdp) {
   assert.equal(await evaluate(() => document.querySelectorAll('[data-region]').length),3);
   await wait(() => document.querySelector('.atlas-illustration')?.naturalWidth > 0);
   const capture = async label => {
-    assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+      !document.querySelector('.atlas-panel').textContent.includes('null')));
     const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
     await writeFile(resolve(output,'atlas-' + label + '-' + name + '.png'),Buffer.from(data,'base64'));
   };
   await capture('map');
   await click('[data-subject="math"]');
   await click('[data-launch]');
-  for (let turn = 0; turn < 4; turn++) {
+  const answerAtlas = async turn => {
     await wait(() => document.querySelector('[data-answer]'));
     const answer = await evaluate(() => {
       const prompt = document.querySelector('.atlas-question').textContent;
@@ -265,23 +272,45 @@ async function checkAtlas(name,cdp) {
       await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     }
     assert.match(await wait(() => document.querySelector('.atlas-feedback')?.textContent),/^正确！/);
+  };
+  for (let turn = 0; turn < 4; turn++) {
+    await answerAtlas(turn);
     if (!turn) await capture('feedback');
     await click('[data-advance]');
   }
   assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'信标已点亮！');
   await click('[data-map]');
   await click('[data-camp]');
+  assert.equal(await evaluate(() => document.querySelector('[data-chapter="1"]').disabled),true);
+  await click('[data-chapter="0"]');
+  for (let turn = 0; turn < 3; turn++) {
+    await wait(() => document.querySelector('[data-stance]'));
+    await click('[data-stance="' + (turn === 1 ? 'guard' : 'strike') + '"]');
+    await answerAtlas(turn);
+    if (turn === 1) {
+      assert.match(await evaluate(() => document.querySelector('.atlas-combat').textContent),/屏障展开/);
+      await evaluate(() => document.querySelector('.atlas-combat').scrollIntoView({block:'start'}));
+      await capture('guardian');
+    }
+    await click('[data-advance]');
+  }
+  assert.equal(await wait(() => document.querySelector('.atlas-result')?.textContent),'守卫已击退！');
+  await click('[data-map]');
+  assert.equal(await evaluate(() => document.querySelector('[data-chapter="1"]').disabled),false);
+  await click('[data-mission]');
   await evaluate(() => { window.beforeAtlasReload = true; });
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeAtlasReload &&
     document.querySelector('[data-subject="math"][aria-label="数学，已点亮"]') &&
     document.querySelector('.atlas-panel')?.textContent),/已建造：瞭望台/);
+  assert.equal(await evaluate(() => !!document.querySelector('[data-chapter-clear="0"]')),true);
+  assert.match(await evaluate(() => document.querySelector('[data-mission]').textContent),/今日奖励已领取/);
   if (!only) {
     await click('[data-claim-supply]');
     assert.equal(await evaluate(() => !!document.querySelector('[data-claim-supply]')),false);
     assert.match(await evaluate(() => document.querySelector('.atlas-panel').textContent),/补给已入库/);
   }
-  console.log(name + ' · atlas：远征两种输入、反馈、点亮信标、建造与重载正常');
+  console.log(name + ' · atlas：两种输入、信标、营地、章节守卫、每日委托与重载正常');
 }
 
 async function checkRobot(name,cdp) {
@@ -317,6 +346,212 @@ async function checkRobot(name,cdp) {
   await send('Page.reload',{ignoreCache:true});
   assert.match(await wait(() => !window.beforeRobotReload && document.querySelector('.robot-panel .game-best')?.textContent),/最佳：4 条指令/);
   console.log(name + ' · robot：触控、键盘、指令回看、结算和重载存档正常');
+}
+
+async function checkCircuit(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?circuit-regression#learning?play=circuit'});
+  await wait(() => document.querySelector('.circuit-grid'));
+  const status = () => document.querySelector('.circuit-panel [role="status"]')?.textContent;
+  const test = () => evaluate(() => document.querySelector('[data-circuit-test]').click());
+  await test();
+  assert.match(await evaluate(status),/回路不通/);
+  const point = await evaluate(() => {
+    const node = document.querySelector('[data-circuit-tile="1"]');
+    node.scrollIntoView({block:'center'});
+    const {x,y,width,height} = node.getBoundingClientRect();
+    return {x:x + width / 2,y:y + height / 2};
+  });
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait(() => document.querySelector('.circuit-panel .game-best')?.textContent.startsWith('操作 1 步'));
+  await evaluate(() => document.querySelector('[data-circuit-tile="5"]').focus());
+  for (let i = 0; i < 3; i++) {
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space'});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space'});
+  }
+  await test();
+  assert.match(await evaluate(status),/灯亮了！共 4 步.*新纪录.*补给/);
+  assert.equal(await evaluate(() => document.querySelectorAll('.circuit-tile.powered').length),6);
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await evaluate(() => window.scrollTo(0,0));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'circuit-' + name + '.png'),Buffer.from(data,'base64'));
+  await evaluate(() => { window.beforeCircuitReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeCircuitReload && document.querySelector('.circuit-panel .game-best')?.textContent),/最佳：4 步/);
+  console.log(name + ' · circuit：触控、键盘、断路提示、点灯结算与重载正常');
+}
+
+async function checkMarket(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?market-regression#learning?play=market'});
+  await wait(() => document.querySelector('.market-tray'));
+  const point = await evaluate(() => {
+    const node = document.querySelector('[data-market-add="2"]');
+    node.scrollIntoView({block:'center'});
+    const {x,y,width,height} = node.getBoundingClientRect();
+    return {x:x + width / 2,y:y + height / 2};
+  });
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait(() => document.querySelector('.market-total')?.textContent.includes('2.00'));
+  const press = async selector => {
+    await evaluate(selector => document.querySelector(selector).focus(),selector);
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space'});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space'});
+  };
+  const submit = () => press('[data-market-check]');
+  const next = () => press('[data-market-next]');
+  await submit();
+  assert.match(await evaluate(() => document.querySelector('.market-message').textContent),/找零正确/);
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await evaluate(() => window.scrollTo(0,0));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'market-' + name + '.png'),Buffer.from(data,'base64'));
+  await next();
+  await press('[data-market-add="2"]');
+  await press('[data-market-add="3"]');
+  await press('[data-market-add="3"]');
+  await submit();
+  await next();
+  await press('[data-market-add="1"]');
+  await press('[data-market-add="2"]');
+  await submit();
+  await next();
+  assert.match(await evaluate(() => document.querySelector('.market-panel [role="status"]').textContent),/6 张／枚零钱，试错 0 次.*新纪录.*补给/);
+  await evaluate(() => { window.beforeMarketReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeMarketReload && document.querySelector('.market-panel .game-best')?.textContent),/最佳：6 张／枚/);
+  console.log(name + ' · market：触控、键盘、三单找零、结算与重载正常');
+}
+
+async function checkNonogram(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?nonogram-regression#learning?play=nonogram'});
+  await wait(() => document.querySelector('.nonogram-grid'));
+  const point = await evaluate(() => {
+    const node = document.querySelector('[data-pixel="0-2"]');
+    node.scrollIntoView({block:'center'});
+    const {x,y,width,height} = node.getBoundingClientRect();
+    return {x:x + width / 2,y:y + height / 2};
+  });
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait(() => document.querySelector('[data-pixel="0-2"].painted'));
+  const press = async (key,code) => {
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+  };
+  await press('ArrowDown','ArrowDown');
+  assert.equal(await evaluate(() => document.activeElement.getAttribute('data-pixel')),'1-2');
+  await press(' ','Space');
+  assert.equal(await evaluate(() => document.querySelectorAll('.nonogram-cell.painted').length),2);
+  await evaluate(() => {
+    document.querySelector('[data-pencil="cross"]').click();
+    document.querySelector('[data-pixel="0-0"]').click();
+  });
+  assert.match(await evaluate(() => document.querySelector('[data-pixel="0-0"]').textContent),/×/);
+  await evaluate(() => {
+    document.querySelector('[data-pencil="fill"]').click();
+    for (const id of ['1-1','1-3','2-0','2-1','2-2','2-3','2-4','3-1','3-2','3-3','4-2']) {
+      document.querySelector('[data-pixel="' + id + '"]').click();
+    }
+    document.querySelector('[data-nonogram-check]').focus();
+  });
+  await press(' ','Space');
+  assert.match(await evaluate(() => document.querySelector('.nonogram-status').textContent),/拼图完成！核对 1 次.*新纪录.*补给/);
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await evaluate(() => window.scrollTo(0,0));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'nonogram-' + name + '.png'),Buffer.from(data,'base64'));
+  await evaluate(() => { window.beforeNonogramReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeNonogramReload && document.querySelector('.nonogram-panel .game-best')?.textContent),/最佳：核对 1 次/);
+  console.log(name + ' · nonogram：触控、方向键、留空标记、完成与重载正常');
+}
+
+async function checkClock(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?clock-regression#learning?play=clock'});
+  await wait(() => document.querySelector('.clock-face'));
+  const touchDial = async position => {
+    const point = await evaluate(position => {
+      const node = document.querySelector('.clock-face');
+      node.scrollIntoView({block:'center'});
+      const {x,y,width,height} = node.getBoundingClientRect(), angle = position * Math.PI / 6;
+      return {x:x + width * (.5 + .38 * Math.sin(angle)),y:y + height * (.5 - .38 * Math.cos(angle))};
+    },position);
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  const click = selector => evaluate(selector => document.querySelector(selector).click(),selector);
+  const time = () => document.querySelector('.clock-adjust strong').textContent;
+  await touchDial(7);
+  assert.equal(await evaluate(time),'7:00');
+  await click('[data-clock-check]');
+  assert.match(await evaluate(() => document.querySelector('.clock-status').textContent),/校时正确/);
+  await click('[data-clock-next]');
+  await evaluate(() => document.querySelector('.clock-face').focus());
+  for (let i = 0; i < 3; i++) {
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowLeft',code:'ArrowLeft'});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowLeft',code:'ArrowLeft'});
+  }
+  await click('[data-clock-hand="minute"]');
+  await touchDial(6);
+  assert.equal(await evaluate(time),'9:30');
+  await click('[data-clock-check]');
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await evaluate(() => window.scrollTo(0,0));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'clock-' + name + '.png'),Buffer.from(data,'base64'));
+  await click('[data-clock-next]');
+  await click('[data-clock-check]');
+  await click('[data-clock-next]');
+  assert.match(await evaluate(() => document.querySelector('.clock-status').textContent),/完成 3 项校时，核对 3 次.*补给/);
+  await evaluate(() => { window.beforeClockReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeClockReload && document.querySelector('.clock-panel .game-best')?.textContent),/最佳：核对 3 次/);
+  console.log(name + ' · clock：触控定位、方向键校时、结算与重载正常');
+}
+
+async function checkGeography(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?geography-regression#learning?play=geography'});
+  await wait(() => document.querySelector('.geo-grid'));
+  const click = selector => evaluate(selector => document.querySelector(selector).click(),selector);
+  const point = await evaluate(() => {
+    const node = document.querySelector('[data-coordinate="30,60"]');
+    node.scrollIntoView({block:'center'});
+    const {x,y,width,height} = node.getBoundingClientRect();
+    return {x:x + width / 2,y:y + height / 2};
+  });
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait(() => document.querySelector('[data-coordinate="30,60"][aria-pressed="true"]'));
+  await click('[data-geo-check]');
+  assert.match(await evaluate(() => document.querySelector('.geo-status').textContent),/北纬 30°、东经 60°/);
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await evaluate(() => window.scrollTo(0,0));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'geography-' + name + '.png'),Buffer.from(data,'base64'));
+  await click('[data-geo-next]');
+  await evaluate(() => document.querySelector('[data-coordinate="0,0"]').focus());
+  for (const [key,code] of [['ArrowDown','ArrowDown'],['ArrowLeft','ArrowLeft'],[' ','Space']]) {
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+  }
+  assert.equal(await evaluate(() => document.querySelector('[aria-pressed="true"].geo-point').dataset.coordinate),'-30,-30');
+  await click('[data-geo-check]');
+  await click('[data-geo-next]');
+  await click('[data-coordinate="0,90"]');
+  await click('[data-geo-check]');
+  await click('[data-geo-next]');
+  assert.match(await evaluate(() => document.querySelector('.geo-panel [role="status"]').textContent),/完成 3 项定位，核对 3 次.*补给/);
+  await evaluate(() => { window.beforeGeoReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeGeoReload && document.querySelector('.geo-panel .game-best')?.textContent),/最佳：核对 3 次/);
+  console.log(name + ' · geography：触控、方向键定位、结算与重载正常');
 }
 
 async function check(name,[width,height,mobile],browser) {
@@ -440,6 +675,26 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'robot';
       await checkRobot(name,cdp);
     }
+    if (!only || circuitOnly) {
+      mode = 'circuit';
+      await checkCircuit(name,cdp);
+    }
+    if (!only || marketOnly) {
+      mode = 'market';
+      await checkMarket(name,cdp);
+    }
+    if (!only || nonogramOnly) {
+      mode = 'nonogram';
+      await checkNonogram(name,cdp);
+    }
+    if (!only || clockOnly) {
+      mode = 'clock';
+      await checkClock(name,cdp);
+    }
+    if (!only || geographyOnly) {
+      mode = 'geography';
+      await checkGeography(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -464,6 +719,11 @@ try {
   if (!only || pizzaOnly) console.log('Chrome：分数披萨覆盖 ' + selected.length + ' 种尺寸');
   if (!only || atlasOnly) console.log('Chrome：星图远征覆盖 ' + selected.length + ' 种尺寸');
   if (!only || robotOnly) console.log('Chrome：积木机器人覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || circuitOnly) console.log('Chrome：电路工坊覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || marketOnly) console.log('Chrome：零钱小铺覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || nonogramOnly) console.log('Chrome：像素数织覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || clockOnly) console.log('Chrome：钟楼校时覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || geographyOnly) console.log('Chrome：经纬领航覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }

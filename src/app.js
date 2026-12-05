@@ -18,6 +18,11 @@ const learningGames = {
   pizza:{name:'分数披萨',rule:'按分数给披萨加配料',style:'pizza-panel',load:() => import('./learning/fraction-pizza.js')},
   atlas:{name:'星图远征',rule:'点亮信标，修复学习世界',style:'atlas-panel',load:() => import('./learning/atlas.js')},
   robot:{name:'积木机器人',rule:'编排指令，引导机器人到达信标',style:'robot-panel',load:() => import('./learning/robot.js')},
+  circuit:{name:'电路工坊',rule:'旋转导线，点亮闭合回路',style:'circuit-panel',load:() => import('./learning/circuit.js')},
+  market:{name:'零钱小铺',rule:'经营小铺，用有限零钱找零',style:'market-panel',load:() => import('./learning/market.js')},
+  nonogram:{name:'像素数织',rule:'用行列数字推理，拼出像素图',style:'nonogram-panel',load:() => import('./learning/nonogram.js')},
+  clock:{name:'钟楼校时',rule:'拨动表盘，推算时间',style:'clock-panel',load:() => import('./learning/clock.js')},
+  geography:{name:'经纬领航',rule:'用经纬网定位航站',style:'geo-panel',load:() => import('./learning/geography.js')},
 };
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];
