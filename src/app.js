@@ -972,7 +972,8 @@ function battle(screen) {
   const engine = mini ? new SideGame(match.items,match.config,match.bot,match.game) : new Battle(match.items,match.config,match.bot);
   const timedDuel = !!engine.duration && match.kind === 'human';
   if (timedDuel) screen.classList.add('timed-duel');
-  if (match.game === 'shoot') screen.classList.add('shoot-duel');
+  const sceneChoices = ['shoot','mole','balloon','fish','maze'].includes(match.game);
+  if (sceneChoices) screen.classList.add('scene-duel');
   const scene = mini ? gameBoard(match,engine) : null;
   const {config:rules} = match;
   const {maxHp,timePerQuestion,superCharge} = rules;
@@ -1123,8 +1124,11 @@ function battle(screen) {
               (i === 0 ? 'A S D F · W 必杀' : 'J K L ; · P 必杀');
         }
         const {directions} = q;
+        const longChoices = sceneChoices && isSubject && q.options.some(option => option.length > 12);
+        ui.panel.classList.toggle('long-choices',longChoices);
         for (const [j,option] of ui.options.entries()) {
-          option.textContent = game === 'mole' ? '🐹 ' + q.options[j] : q.options[j];
+          if (sceneChoices) option.replaceChildren(el('span',{class:'scene-option-label'},q.options[j]));
+          else option.textContent = q.options[j];
           option.className = q.mode === 'en2pic' ? 'picture' : isSubject ? 'subject-option' : '';
           if (q.available) option.hidden = !q.available.includes(j);
           if (directions) {
