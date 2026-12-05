@@ -10,6 +10,8 @@ import {foodWebLevels} from '../src/learning/food-web-levels.js';
 import {traceFood} from '../src/learning/food-web-rules.js';
 import {idiomRoutes} from '../src/learning/idiom-chain-routes.js';
 import {canFinish,nextHint} from '../src/learning/idiom-chain-rules.js';
+import {poetryLevels} from '../src/learning/poetry-flight-verses.js';
+import {suggestedVerse} from '../src/learning/poetry-flight-rules.js';
 
 const origin = process.env.SITE_URL ?? 'http://localhost:5173';
 const chrome = process.env.CHROME_URL ?? 'http://localhost:9335';
@@ -34,6 +36,7 @@ const tangramOnly = only === 'tangram';
 const rhythmOnly = only === 'rhythm';
 const foodWebOnly = only === 'food-web';
 const idiomOnly = only === 'idiom-chain';
+const poetryOnly = only === 'poetry-flight';
 const learningControlsOnly = only === 'learning-controls';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
@@ -42,10 +45,10 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || poetryOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
-  phone:[learningControlsOnly ? 320 : 390,learningControlsOnly ? 640 : 844,true],tablet:[1024,768,true],desktop:[1440,900,false],
+  phone:[learningControlsOnly || poetryOnly ? 320 : 390,learningControlsOnly || poetryOnly ? 640 : 844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
 const learningMethod = (name,override) => override ?? (name === 'desktop' ? 'keyboard' : 'touch');
 const profile = JSON.stringify({mathFormat:'choice',muted:true,bgm:false,vibration:false,config:{
@@ -1534,6 +1537,87 @@ async function checkIdiomChain(name,cdp,override) {
   console.log(name + ' · idiom-chain：三档九关、歧路撤回、词义驿站与刷新存档正常');
 }
 
+async function checkPoetry(name,cdp,override) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = learningMethod(name,override);
+  const input = '[data-poetry-input]';
+  const status = () => document.querySelector('.poetry-panel .learning-session-body [role="status"]')?.textContent;
+  const enter = async () => {
+    const key = {key:'Enter',code:'Enter',windowsVirtualKeyCode:13};
+    await send('Input.dispatchKeyEvent',{type:'keyDown',text:'\r',...key});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',...key});
+  };
+  const write = async text => {
+    await use(input,method);
+    await evaluate(selector => document.querySelector(selector).select(),input);
+    await send('Input.insertText',{text});
+    assert.equal(await evaluate(selector => document.querySelector(selector).value,input),text);
+  };
+  const submit = () => method === 'keyboard' ? enter() : use('[data-poetry-submit]',method);
+  await send('Page.navigate',{url:origin + '/?poetry#learning?play=poetry-flight'});
+  await wait(selector => document.querySelector(selector),input);
+  if (name === 'desktop') await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  assert.ok(await evaluate(() => !document.querySelector('.poetry-panel .learning-session-body').textContent.includes('null')));
+  await write('上下求索');
+  await submit();
+  assert.match(await evaluate(status),/未收录.*不扣次数/);
+  await evaluate(selector => document.querySelector(selector).select(),input);
+  await send('Input.imeSetComposition',{text:'床前明月光',selectionStart:5,selectionEnd:5});
+  await enter();
+  assert.match(await evaluate(status),/未收录/);
+  await send('Input.insertText',{text:'床前明月光'});
+  await use('[data-session-pause]',method);
+  assert.equal(await evaluate(() => document.querySelector('.learning-session-body').hidden),true);
+  await use('[data-session-resume]',method);
+  assert.equal(await evaluate(selector => document.querySelector(selector).value,input),'床前明月光');
+  for (let i = 0; i < 3; i++) {await write('春眠不觉晓'); await submit();}
+  assert.match(await evaluate(status),/三次未合令/);
+  await use('[data-poetry-retry]',method);
+  for (let i = 0; i < 3; i++) await use('[data-poetry-hint]',method);
+  await use('[data-poetry-copy]',method);
+  assert.match(await evaluate(status),/合令/);
+  await use('[data-poetry-undo]',method);
+  assert.equal(await evaluate(() => document.querySelector('.poetry-cards')),null);
+  assert.equal(await evaluate(selector => document.activeElement.matches(selector),input),true);
+  await use('[data-session-restart]',method);
+  await use('[data-session-confirm]',method);
+  for (const [id,{tables,unique}] of Object.entries(poetryLevels)) {
+    if (id !== 'easy') await level(id);
+    for (const [index,prompts] of tables.entries()) {
+      const used = [];
+      for (const [i] of prompts.entries()) {
+        if (id === 'hard' && index === 0 && i === 2) {
+          await write(used[0].parts[0]);
+          await submit();
+          assert.match(await evaluate(status),/不能重复使用同一篇诗词/);
+        }
+        const entry = suggestedVerse(prompts.slice(i),used,unique);
+        await write(entry.parts[0] + '。');
+        await submit();
+        assert.match(await evaluate(status),/^合令！/);
+        if (id === 'hard' && index === 0 && i === 1) {
+          assert.ok(await evaluate(() => !document.querySelector('.poetry-panel .learning-session-body').textContent.includes('null')));
+          assert.equal(await evaluate(() => getComputedStyle(document.querySelector('.poetry-cards li:last-child')).animationName),
+            name === 'desktop' ? 'none' : 'poetry-file');
+          await delay(240);
+          await capturePracticePage(cdp,'poetry-flight',override ? name + '-' + method : name);
+        }
+        used.push(entry);
+        await use('[data-poetry-next]',method);
+      }
+    }
+    assert.match(await evaluate(status),/接成九令；错令、提示与收回共 0 次/);
+    assert.ok(await evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await checkPracticeReturn(cdp,use,method,'poetry-flight');
+  }
+  await evaluate(() => {window.beforePoetryReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforePoetryReload && document.querySelector('.poetry-panel .game-best')?.textContent),/共 0 次/);
+  if (name === 'desktop') await send('Emulation.setEmulatedMedia',{features:[]});
+  console.log(name + ' · poetry-flight：三档九席通关、组合输入、错令重试、提示、收回、暂停、重开和存档正常（' + method + '）');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -2171,6 +2255,11 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'idiom-chain';
       await checkIdiomChain(name,cdp);
     }
+    if (!only || poetryOnly) {
+      mode = 'poetry-flight';
+      await checkPoetry(name,cdp);
+      if (poetryOnly && name !== 'desktop') await checkPoetry(name,cdp,'keyboard');
+    }
     if (learningControlsOnly) {
       for (const method of ['touch','keyboard']) {
         mode = 'tangram/' + method;
@@ -2223,6 +2312,7 @@ try {
   if (!only || rhythmOnly) console.log('Chrome：节拍邮差覆盖 ' + selected.length + ' 种尺寸');
   if (!only || foodWebOnly) console.log('Chrome：生态接力站覆盖 ' + selected.length + ' 种尺寸');
   if (!only || idiomOnly) console.log('Chrome：成语驿路覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || poetryOnly) console.log('Chrome：飞花茶席覆盖 ' + selected.length + ' 种尺寸');
   if (learningControlsOnly) console.log('Chrome：四款学习游戏在 ' + selected.length + ' 种尺寸均完成触控、键盘及逐档通关');
 } finally {
   browser.close();

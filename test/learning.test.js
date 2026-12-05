@@ -27,6 +27,34 @@ import {foodWebLevels} from '../src/learning/food-web-levels.js';
 import {checkWeb,linkIssue,traceFood} from '../src/learning/food-web-rules.js';
 import {idiomRoutes} from '../src/learning/idiom-chain-routes.js';
 import {canFinish,chainOptions,chainProgress,nextHint} from '../src/learning/idiom-chain-rules.js';
+import {poetryLevels} from '../src/learning/poetry-flight-verses.js';
+import {availableVerses,submitVerse,suggestedVerse} from '../src/learning/poetry-flight-rules.js';
+
+test('飞花令接受原诗一联和标点，区分字位、未收录与重复诗篇',() => {
+  const {entry} = submitVerse('举头望明月， 低头思故乡。',['月','tail'],[],true);
+  assert.equal(entry.title,'静夜思');
+  assert.equal(submitVerse('举头望明月',['月','head'],[],true).issue,'prompt');
+  assert.equal(submitVerse('床前明月光','月',[entry],true).issue,'poem');
+  assert.equal(submitVerse('举头望明月','月',[entry],false).issue,'repeat');
+  assert.equal(submitVerse('疑是地上霜，举头望明月','月',[],true).issue,'unlisted');
+  assert.equal(submitVerse(' 。 ','月',[],true).issue,'empty');
+});
+
+test('飞花令每档三席，各令有至少两种答案，提示可沿合法路线接完',() => {
+  for (const {tables,unique} of Object.values(poetryLevels)) {
+    assert.equal(tables.length,3);
+    for (const prompts of tables) {
+      assert.equal(prompts.length,3);
+      assert.ok(prompts.every(prompt => availableVerses(prompt,[],unique).length >= 2));
+      const used = [];
+      for (const [i,prompt] of prompts.entries()) {
+        const entry = suggestedVerse(prompts.slice(i),used,unique);
+        assert.deepEqual(submitVerse(entry.parts[0],prompt,used,unique),{entry});
+        used.push(entry);
+      }
+    }
+  }
+});
 
 test('成语驿路九关均有解；不允许同音代替同字、重复使用或跳过词义驿站',() => {
   for (const [id,{routes}] of Object.entries(idiomRoutes)) {
