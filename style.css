@@ -557,6 +557,24 @@ dialog::backdrop { background:#070923b8; }
 .poetry-order + .poetry-feedback + .actions + .poetry-cards li:last-child { animation:poetry-file .22s ease-out; }
 @keyframes poetry-file { from { opacity:.65; transform:translateY(.25rem); } }
 @media (prefers-reduced-motion:reduce) { .poetry-order + .poetry-feedback + .actions + .poetry-cards li:last-child { animation:none; } }
+.listening-panel { max-width:48rem; margin-inline:auto; }
+.listening-panel .field,.listening-panel .game-best { margin-block:.65rem; }
+.listening-signal { display:flex; gap:.75rem; align-items:center; padding:.8rem; border-radius:.75rem;
+  background:linear-gradient(120deg,#134555,#172d4c); border:1px solid #62aab8; }
+.listening-signal p { margin:0; font-weight:700; }
+.listening-meter { display:flex; align-items:center; gap:.18rem; height:2.5rem; flex:none; padding-inline:.18rem; }
+.listening-meter i { display:block; height:calc(var(--bar) * .33rem); width:.22rem; border-radius:12px; background:#89f5d5; }
+.listening-options,.listening-models { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+.listening-options button,.listening-models button { display:grid; gap:.1rem; align-content:center; min-height:3.6rem;
+  border-radius:.65rem; overflow-wrap:anywhere; }
+.listening-options strong,.listening-models strong { font-size:1.25rem; }
+.listening-options button:disabled { opacity:.68; }
+.listening-controls + .listening-status { min-height:1.5em; margin-block:.45rem; }
+.listening-feedback { color:#89f5d5; font-weight:800; animation:listening-receive .26s ease-out; }
+.listening-compare { padding:.7rem; margin-block:.6rem; background:#172942; border:1px solid #566e93; border-radius:.65rem; }
+.listening-compare p,.listening-options + p { margin:.55rem 0 0; }
+@keyframes listening-receive { from { opacity:.55; transform:translateY(.2rem); } }
+@media (prefers-reduced-motion:reduce) { .listening-feedback { animation:none; } }
 @media (max-width:420px) {
   .food-cards, .idiom-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .food-card button, .idiom-cards button { padding-inline:.4rem; overflow-wrap:anywhere; }

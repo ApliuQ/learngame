@@ -4,6 +4,16 @@ const effects = {
   rhythmBeat:[330], rhythmAccent:[520],
 };
 let context, music, step = 0, muted = false, volume = 1, voiceRequest = 0;
+const silenceListeners = new Set();
+export const audioVolume = () => muted ? 0 : volume;
+export function onSilence(listener) {
+  silenceListeners.add(listener);
+  return () => silenceListeners.delete(listener);
+}
+function silence() {
+  stopSpeech();
+  silenceListeners.forEach(listener => listener());
+}
 function tone(frequency,start,length,amplitude,type = 'triangle') {
   const oscillator = context.createOscillator();
   const gain = context.createGain();
@@ -29,11 +39,11 @@ export function play(name) {
 }
 export function setMuted(value) {
   muted = value;
-  if (muted) stopSpeech();
+  if (muted) silence();
 }
 export function setVolume(percent) {
   volume = percent / 100;
-  if (!volume) stopSpeech();
+  if (!volume) silence();
 }
 export function startMusic() {
   stopMusic();

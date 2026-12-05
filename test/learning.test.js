@@ -29,6 +29,32 @@ import {idiomRoutes} from '../src/learning/idiom-chain-routes.js';
 import {canFinish,chainOptions,chainProgress,nextHint} from '../src/learning/idiom-chain-rules.js';
 import {poetryLevels} from '../src/learning/poetry-flight-verses.js';
 import {availableVerses,submitVerse,suggestedVerse} from '../src/learning/poetry-flight-rules.js';
+import {listeningLevels,listeningSignal,stationSignals} from '../src/learning/listening-levels.js';
+import {listeningCues} from '../src/learning/listening-cues.js';
+
+test('辨音信号的三种指令保留正确词与先后，所有播放素材都有两种语速',() => {
+  assert.deepEqual(listeningSignal(['ship','sheep'],'word',1),['sheep']);
+  assert.deepEqual(listeningSignal(['ship','chip'],'phrase',1),['The code word is chip.']);
+  assert.deepEqual(listeningSignal(['sink','think'],'order',1),['think','sink']);
+  const ranges = Object.values(listeningCues).flat();
+  assert.ok(ranges.every(([start,length],i) => length > 0 && (!i || start >= ranges[i-1][0] + ranges[i-1][1])));
+  for (const {kind,stations} of Object.values(listeningLevels)) {
+    assert.equal(stations.length,3);
+    for (const station of stations) {
+      assert.equal(station.pairs.length,3);
+      const deck = stationSignals(station,() => .25);
+      assert.deepEqual(new Set(deck.map(({pair}) => pair)),new Set(station.pairs));
+      for (const {pair,answer} of deck) {
+        assert.equal(answer,0);
+        assert.notEqual(pair[0],pair[1]);
+        for (const line of [...pair.slice(0,2),...listeningSignal(pair,kind,0),...listeningSignal(pair,kind,1)]) {
+          assert.equal(listeningCues[line].length,2);
+        }
+      }
+      assert.ok(stationSignals(station,() => .75).every(({answer}) => answer === 1));
+    }
+  }
+});
 
 test('飞花令接受原诗一联和标点，区分字位、未收录与重复诗篇',() => {
   const {entry} = submitVerse('举头望明月， 低头思故乡。',['月','tail'],[],true);
