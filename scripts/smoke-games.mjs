@@ -145,7 +145,7 @@ async function check(name,[width,height,mobile],browser) {
           const details = document.querySelector('.stats .review-explanation');
           details.querySelector('summary').click();
           return details.open ? details.querySelector('p').textContent : '';
-        }),/验算|按算式计算/);
+        }),/竖式先算个位|从左到右/);
       }
       await send('Page.navigate',{url:origin + '/?regression=after-' + mode + '#home' + args});
       await wait(() => document.querySelector('.game-picker'));
@@ -168,7 +168,7 @@ async function check(name,[width,height,mobile],browser) {
           const details = document.querySelector('dialog[open] .review-explanation');
           details.querySelector('summary').click();
           return details.open ? details.querySelector('p').textContent : '';
-        }),/验算|按算式计算/);
+        }),/竖式先算个位|从左到右/);
       }
       console.log(name + ' · ' + mode + '：触控、键盘、截图、结算、重载存档正常');
     }

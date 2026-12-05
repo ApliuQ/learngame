@@ -23,7 +23,8 @@ const gradeWords = [
 const add = '+', subtract = '−', multiply = '×';
 function makeProblem(terms, operation, result, limit) {
   const kind = 'math';
-  return {kind,terms,operation,result,limit,expression:terms.join(' ' + operation + ' ')};
+  const item = {kind,terms,operation,result,limit,expression:terms.join(' ' + operation + ' ')};
+  return {...item,explanation:explainArithmetic(item)};
 }
 export const questionKey = item => item.kind === 'subject' ? 'subject:' + item.id :
   item.kind === 'math' ? 'math:' + item.expression : item.en.trim().toLowerCase();
@@ -116,14 +117,33 @@ export function subjectQuestion(item, rng) {
   takeSample(options,options.length,rng);
   return {mode:'subject-choice',prompt:item.prompt,options,answer:options.indexOf(item.answer)};
 }
-export function explainQuestion({word}) {
-  if (word.explanation) return word.explanation;
-  if (word.kind === 'math') {
-    const [a,b] = word.terms, {result,operation} = word;
-    if (operation === '÷') return '用乘法验算：' + b + ' × ' + result + ' = ' + a + '。';
-    if (operation === subtract && word.terms.length === 2) return '用加法验算：' + result + ' + ' + b + ' = ' + a + '。';
-    return '按算式计算：' + word.expression + ' = ' + result + '。';
+export function explainArithmetic({terms:[a,b,...rest],result,operation}) {
+  if (operation === '÷') return `用乘法验算：${b} × ${result} = ${a}。`;
+  if (operation === multiply) return `把 ${a} 个 ${b} 相加，得 ${result}。`;
+  if (rest.length) {
+    const first = operation === add ? a + b : a - b;
+    return `从左到右：先算 ${a} ${operation} ${b} = ${first}，再算 ${first} ${operation} ${rest.join(' ' + operation + ' ')} = ${result}。`;
   }
+  if (Math.max(a,b,result) >= 100) {
+    const tens = Math.floor(b / 10) * 10, ones = b % 10;
+    const first = operation === add ? a + tens : a - tens;
+    return `把 ${b} 拆成 ${tens} 和 ${ones}：先算 ${a} ${operation} ${tens} = ${first}，再算 ${first} ${operation} ${ones} = ${result}。`;
+  }
+  if (Math.max(a,b) >= 10 || result >= 10) {
+    const ones = a % 10, other = b % 10;
+    const tens = Math.floor(a / 10), otherTens = Math.floor(b / 10);
+    if (operation === add) {
+      const carry = Number(ones + other >= 10);
+      return `竖式先算个位：${ones} + ${other} = ${ones + other}${carry ? '，满十向十位进 1' : '，不进位'}；十位算 ${tens} + ${otherTens}${carry ? ' + 1' : ''}，结果是 ${result}。`;
+    }
+    const borrow = Number(ones < other);
+    return `竖式先算个位：${borrow ? '个位不够减，向十位借 1 当作 10，算 ' : ''}${ones + borrow * 10} − ${other}；十位算 ${tens - borrow} − ${otherTens}，结果是 ${result}。`;
+  }
+  return operation === subtract ? `从 ${a} 中去掉 ${b}，还剩 ${result}。` : `从 ${a} 往后数 ${b} 个数，得到 ${result}。`;
+}
+export function explainQuestion({word}) {
+  if (word.explanation?.trim()) return word.explanation;
+  if (word.kind === 'math') return explainArithmetic(word);
   if (word.kind === 'subject') {
     const clue = word.prompt.replace(/^[^：]{1,24}：/u,'');
     return '「' + word.topic + '」中，“' + clue + '”对应“' + word.answer + '”。';

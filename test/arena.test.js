@@ -139,7 +139,9 @@ test('每方题量各自生效，双方答完才按剩余生命结算',() => {
 
 test('错题优先使用题库解析，其余提供算式或词义',() => {
   assert.equal(explainQuestion({word:{explanation:'教材解析'}}),'教材解析');
-  assert.equal(explainQuestion({word:{kind:'math',terms:[50,13],operation:'−',result:37}}),'用加法验算：37 + 13 = 50。');
+  assert.match(explainQuestion({word:{kind:'math',terms:[50,13],operation:'−',result:37}}),/向十位借 1.*10 − 3.*4 − 1.*37/);
+  assert.match(explainQuestion({word:{kind:'math',terms:[48,36],operation:'+',result:84}}),/8 \+ 6 = 14.*向十位进 1.*4 \+ 3 \+ 1.*84/);
+  assert.match(explainQuestion({word:{kind:'math',terms:[20,17,15],operation:'+',result:52}}),/20 \+ 17 = 37.*37 \+ 15 = 52/);
   assert.equal(explainQuestion({word:{en:'cat',zh:'猫'}}),'词义：cat 表示“猫”。');
 });
 

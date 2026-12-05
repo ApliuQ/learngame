@@ -15,6 +15,7 @@ export function auditQuestions(items) {
       answer = item.result;
     }
     const report = type => issues.push({type,prompt,answer});
+    if (typeof item.explanation !== 'string' || !item.explanation.trim()) report('缺少解析');
     if (!normalize(prompt ?? '') || !normalize(answer ?? '') || !Array.isArray(options)) {
       report('题干、答案或选项无效');
       continue;

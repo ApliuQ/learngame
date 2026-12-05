@@ -469,13 +469,15 @@ function makeQuestions(subject, index, [topic,prompt,reverse,table]) {
   return rows.flatMap(([clue,answer],i) => {
     const others = [1,2,3].map(n => rows[(i + n) % rows.length]);
     const next = rows[(i + 1) % rows.length];
-    const build = (variant, question, correct, options) =>
-      ({kind:'subject',subject,id:subject + ':' + index + ':' + i + ':' + variant,topic,prompt:question,answer:correct,options:[correct,...options]});
+    const reason = `「${topic}」知识点：${clue} → ${answer}。`;
+    const build = (variant, question, correct, options, explanation = reason) =>
+      ({kind:'subject',subject,id:subject + ':' + index + ':' + i + ':' + variant,topic,prompt:question,answer:correct,options:[correct,...options],explanation});
     return [
       build('ask',prompt + '「' + clue + '」',answer,others.map(row => row[1])),
       build('reverse',reverse + '「' + answer + '」',clue,others.map(row => row[0])),
       build('match','选一组正确搭配：① ' + clue + '　② ' + next[0],answer + '；' + next[1],
-        [next[1] + '；' + answer,answer + '；' + others[1][1],others[1][1] + '；' + next[1]]),
+        [next[1] + '；' + answer,answer + '；' + others[1][1],others[1][1] + '；' + next[1]],
+        `分别核对两组：① ${clue} → ${answer}；② ${next[0]} → ${next[1]}。`),
     ];
   });
 }
