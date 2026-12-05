@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="haze" x2="0" y2="1">
+      <stop stop-color="#515392" stop-opacity="0"/>
+      <stop offset="1" stop-color="#515392" stop-opacity=".38"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 0h1200v700H0z" fill="url(#haze)"/>
+  <g fill="none" stroke="#8a96de" opacity=".25">
+    <circle cx="600" cy="310" r="252"/><circle cx="600" cy="310" r="220" stroke-dasharray="4 15"/>
+    <path d="M0 510h1200M0 560h1200M0 638h1200M130 700 523 510M420 700 565 510m35 190V510m180 190L650 510m420 190L688 510"/>
+    <path d="M72 60h135l48 48M1128 60H993l-48 48M60 360l65-65h95m920 65-65-65h-95"/>
+  </g>
+  <g fill="#bec3ff" opacity=".52">
+    <circle cx="74" cy="60" r="4"/><circle cx="254" cy="108" r="4"/><circle cx="1126" cy="60" r="4"/><circle cx="946" cy="108" r="4"/>
+    <circle cx="340" cy="210" r="3"/><circle cx="860" cy="210" r="3"/><circle cx="600" cy="58" r="3"/><circle cx="600" cy="562" r="3"/>
+  </g>
+</svg>

@@ -1,0 +1,166 @@
+import {Battle} from './engine.js';
+
+export const games = {
+  arena:{name:'擂台对战',icon:'⚔️',rule:'连击、护盾与必杀技'},
+  jump:{name:'跳一跳',icon:'🐸',rule:'连对跳得更远，答错会掉一条命'},
+  dig:{name:'挖宝藏',icon:'💎',rule:'答对挖一格，找齐三颗宝石'},
+  tug:{name:'拔河',icon:'🪢',rule:'答对拉绳，夺下胜利旗'},
+  mole:{name:'打地鼠',icon:'🐹',rule:'在局时内点中正确的地鼠得分（默认 45 秒）'},
+  race:{name:'赛车',icon:'🏎️',rule:'答对加速，先到终点获胜'},
+  shoot:{name:'飞机射击',icon:'✈️',rule:'选中正确目标开火，击落六架得胜'},
+  maze:{name:'迷宫寻路',icon:'🧭',rule:'在每个路口选择带正确答案的方向，走到出口'},
+  stack:{name:'叠高塔',icon:'🧱',rule:'答对加一层，答错塔身摇晃，先叠满八层获胜'},
+  fish:{name:'钓鱼',icon:'🎣',rule:'钓起带正确答案的鱼，先钓满五条获胜'},
+  blitz:{name:'限时快问快答',icon:'⚡',rule:'在局时内每答对一题得一分（默认 30 秒）'},
+  match:{name:'答题连连看',icon:'🧩',rule:'为高亮题目找到配对的答案，消除两组卡片获胜'},
+  board:{name:'大富翁棋盘',icon:'🎲',rule:'先答对再掷骰，按点数前进，先到终点获胜'},
+  balloon:{name:'气球爆破',icon:'🎈',rule:'限时点爆正确气球；连续答对三次起，每次爆破加倍得分'},
+  snake:{name:'答题贪吃蛇',icon:'🐍',rule:'选择正确食物，让蛇长到七节；吃错会缩短一节'},
+  runner:{name:'跑酷闯关',icon:'🏃',rule:'答对跨越障碍，连对可冲刺；撞上障碍会退后一格'},
+  defense:{name:'答题塔防',icon:'🏰',rule:'答对造塔抵御入侵；答错时敌人消耗塔或城墙，挡过五波获胜'},
+};
+export const warmupRules = {timePerQuestion:0,questionLimit:5,roundSeconds:20,speakInBattle:false};
+
+export const mazeRoute = [[0,0],[1,0],[1,1],[2,1],[3,1],[3,2],[2,2],[2,3],[3,3]];
+export const snakeRoute = [0,1,2,3,7,11,15,14,13,12,8,4];
+export const boardRoute = [[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[4,2],[4,3],[4,4],
+  [3,4],[2,4],[1,4],[0,4],[0,3],[0,2],[0,1]];
+const mazeDirections = [
+  {dx:0,dy:-1,label:'↑ 上'},{dx:1,dy:0,label:'→ 右'},
+  {dx:0,dy:1,label:'↓ 下'},{dx:-1,dy:0,label:'← 左'},
+];
+export function mazeChoices(progress,answer) {
+  const [x,y] = mazeRoute[progress];
+  const [nx,ny] = mazeRoute[progress + 1] ?? mazeRoute[progress];
+  const exit = mazeDirections.findIndex(({dx,dy}) => x + dx === nx && y + dy === ny);
+  return Array.from({length:4},(_,i) => mazeDirections[(i - answer + Math.max(exit,0) + 4) % 4].label);
+}
+
+const shuffle = (n,rng) => {
+  const cells = Array.from({length:n},(_,i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [cells[i],cells[j]] = [cells[j],cells[i]];
+  }
+  return cells;
+};
+
+export class SideGame extends Battle {
+  constructor(words,config,bot,mode,rng = Math.random) {
+    if (!Object.hasOwn(games,mode) || mode === 'arena') throw new Error('未知游戏');
+    super(words,{...config,mathFormat:'choice',shields:0},bot,rng);
+    this.mode = mode;
+    this.target = {jump:12,dig:3,tug:5,race:100,shoot:6,maze:mazeRoute.length - 1,stack:8,fish:5,
+      match:2,board:boardRoute.length - 1,snake:6,runner:12,defense:5}[mode] ?? 0;
+    const seconds = {mole:45,blitz:30,balloon:30}[mode];
+    this.duration = seconds ? (this.config.roundSeconds || seconds) * 1000 : 0;
+    const gems = mode === 'dig' ? new Set(shuffle(12,rng).slice(0,3)) : new Set();
+    this.state = [0,1].map(() => ({progress:0,lives:3,opened:[],order:mode === 'dig' ? shuffle(12,rng) : []}));
+    if (mode === 'snake') for (const state of this.state) state.head = 0;
+    if (mode === 'runner') for (const state of this.state) state.checkpoint = 0;
+    if (mode === 'defense') for (const state of this.state) Object.assign(state,{towers:0,clears:0});
+    this.gems = gems;
+    this.pull = 0;
+  }
+  remaining(now) {
+    if (this.status === 'paused') now = this.pausedAt;
+    return Math.max(0,this.duration - (now - this.started - this.pausedTotal));
+  }
+  tick(now) {
+    if (this.duration && this.status === 'fighting' && !this.remaining(now)) {
+      this.now = this.started + this.pausedTotal + this.duration;
+      this.finishByScore();
+      return [{type:'timeup',side:0}];
+    }
+    return super.tick(now);
+  }
+  answer(side,choice,now) {
+    if (this.duration && this.status === 'fighting' && !this.remaining(now)) return this.tick(now)[0];
+    return super.answer(side,choice,now);
+  }
+  nextQuestion(side) {
+    if (this.mode !== 'match') return super.nextQuestion(side);
+    const state = this.state[side];
+    if (!state.pairs || state.pairIndex === state.pairs.length) {
+      const pairs = [];
+      const prompts = new Set(), answers = new Set();
+      for (let attempt = 0; attempt < 12 && pairs.length < 4; attempt++) {
+        const question = super.nextQuestion(side);
+        const answer = question.options[question.answer];
+        if (prompts.has(question.prompt) || answers.has(answer)) continue;
+        prompts.add(question.prompt);
+        answers.add(answer);
+        pairs.push({...question,label:answer});
+      }
+      state.pairs = pairs;
+      state.pairOrder = shuffle(pairs.length,this.rng);
+      state.pairIndex = 0;
+    }
+    const {pairs,pairOrder,pairIndex} = state;
+    return {...pairs[pairIndex],options:pairOrder.map(i => pairs[i].label),
+      answer:pairOrder.indexOf(pairIndex),available:pairOrder.flatMap((i,j) => i >= pairIndex ? [j] : [])};
+  }
+  onCorrect(side) {
+    const state = this.state[side], combo = this.players[side].combo;
+    if (this.mode === 'jump') state.progress = Math.min(this.target,state.progress + Math.min(3,combo));
+    if (this.mode === 'dig') {
+      const index = state.order[state.opened.length];
+      state.opened.push(index);
+      if (this.gems.has(index)) state.progress++;
+    }
+    if (this.mode === 'tug') {
+      this.pull += side === 0 ? -1 : 1;
+      if (Math.abs(this.pull) === this.target) this.finish(side);
+    }
+    if (this.mode === 'race') state.progress = Math.min(this.target,state.progress + 10 + 2 * Math.min(combo - 1,5));
+    if (this.mode === 'match' && ++state.pairIndex === state.pairs.length) state.progress++;
+    if (this.mode === 'board') {
+      state.roll = 1 + Math.floor(this.rng() * 6);
+      state.progress = Math.min(this.target,state.progress + state.roll);
+    }
+    if (this.mode === 'balloon') state.progress += combo >= 3 ? 2 : 1;
+    if (this.mode === 'snake') {
+      state.head = (state.head + 1) % snakeRoute.length;
+      state.progress++;
+    }
+    if (this.mode === 'runner') {
+      state.progress = Math.min(this.target,state.progress + (combo >= 3 ? 2 : 1));
+      state.checkpoint = Math.floor(state.progress / 4) * 4;
+    }
+    if (this.mode === 'defense') {
+      state.towers++;
+      if (++state.clears === 2) {
+        state.clears = 0;
+        state.towers--;
+        state.progress++;
+      }
+    }
+    if (['mole','blitz','shoot','maze','stack','fish'].includes(this.mode)) state.progress++;
+    if (this.target && state.progress >= this.target) this.finish(side);
+    return {type:'correct',side};
+  }
+  onMiss(side,timeout) {
+    const state = this.state[side];
+    if (this.mode === 'jump' && --state.lives === 0) this.finish(1 - side);
+    if (this.mode === 'snake') state.progress = Math.max(0,state.progress - 1);
+    if (this.mode === 'runner') state.progress = Math.max(state.checkpoint,state.progress - 1);
+    if (this.mode === 'defense') {
+      if (state.towers > 0) state.towers--;
+      else if (--state.lives === 0) this.finish(1 - side);
+    }
+    return {type:timeout ? 'timeout' : 'wrong',side};
+  }
+  super() {}
+  score(side) {
+    if (this.mode === 'tug') return side === 0 ? -this.pull : this.pull;
+    if (this.mode === 'match') return this.players[side].correct;
+    return this.state[side].progress;
+  }
+  summary() {
+    const summary = super.summary();
+    summary.players = summary.players.map((player,i) => ({...player,
+      hp:this.mode === 'jump' ? Math.round(this.config.maxHp * this.state[i].lives / 3) : player.hp,
+      progress:this.mode === 'tug' ? Math.max(0,i === 0 ? -this.pull : this.pull) : this.state[i].progress}));
+    return summary;
+  }
+}

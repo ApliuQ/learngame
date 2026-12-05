@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {TwentyFourRound,solve24,twentyFourLevels} from '../src/learning/twenty-four.js';
+import {getLearningBest,recordLearningBest} from '../src/storage.js';
+import {pizzaLevels,requiredSlices} from '../src/learning/fraction-pizza.js';
+import {buildFacility,createAtlas,Expedition,litSubjects,rank,recordExpedition,regions} from '../src/learning/atlas.js';
+import {gradeSubjects,loadCurriculum} from '../src/curriculum.js';
+
+test('24 点难度与题库匹配，包括必须经过分数的题',() => {
+  for (const [level,{puzzles}] of Object.entries(twentyFourLevels)) {
+    for (const puzzle of puzzles) {
+      assert.ok(solve24(puzzle,level),puzzle.join(','));
+      if (level !== 'easy') assert.equal(solve24(puzzle,level === 'hard' ? 'medium' : 'easy'),null);
+    }
+  }
+  assert.equal(solve24([1,1,1,1]),null);
+});
+
+test('24 点精确处理分数、撤销、禁止除零和同牌重复使用',() => {
+  const round = new TwentyFourRound([3,3,8,8]);
+  assert.equal(round.play(0,'+',0),null);
+  assert.deepEqual(round.play(2,'÷',0),{n:8,d:3,text:'(8 ÷ 3)'});
+  assert.deepEqual(round.play(0,'−',2),{n:1,d:3,text:'(3 − (8 ÷ 3))'});
+  assert.equal(round.solved,false);
+  assert.equal(round.play(0,'÷',1).n,24);
+  assert.equal(round.solved,true);
+  round.undo();
+  assert.equal(round.solved,false);
+  const zero = new TwentyFourRound([1,1,3,4]);
+  zero.play(0,'−',1);
+  assert.equal(zero.play(0,'÷',2),null);
+  assert.equal(zero.cards.length,3);
+});
+
+test('学习游戏只保存各难度更快的成绩',() => {
+  assert.equal(getLearningBest('24','easy'),null);
+  assert.equal(recordLearningBest('24','easy',17),true);
+  assert.equal(recordLearningBest('24','easy',21),false);
+  assert.equal(recordLearningBest('24','easy',0),false);
+  assert.equal(recordLearningBest('24','easy',12),true);
+  assert.equal(getLearningBest('24','easy'),12);
+  assert.equal(getLearningBest('24','medium'),null);
+  assert.equal(getLearningBest('pizza','easy'),null);
+});
+
+test('分数披萨三档订单按等分、等值转换和同分母加减计算',() => {
+  assert.deepEqual(pizzaLevels.easy.orders.map(requiredSlices),[1,2,3,3,5]);
+  assert.deepEqual(pizzaLevels.medium.orders.map(requiredSlices),[3,6,6,4,10]);
+  assert.deepEqual(pizzaLevels.hard.orders.map(requiredSlices),[7,5,7,7,9]);
+  for (const {orders} of Object.values(pizzaLevels)) for (const order of orders) {
+    const count = requiredSlices(order);
+    assert.ok(Number.isInteger(count) && count > 0 && count < order[2]);
+  }
+});
+
+test('星图覆盖全部年级，只有达标远征可点亮信标并解锁跨学科建设',() => {
+  assert.deepEqual(regions.flatMap(region => region.grades),Object.keys(gradeSubjects).map(Number));
+  const initial = createAtlas();
+  const expedition = {grade:2,subject:'math',difficulty:'scout',day:'2026-12-5',previousDay:'2026-12-4'};
+  assert.equal(recordExpedition(initial,{...expedition,correct:2}),initial);
+  assert.equal(recordExpedition(initial,{...expedition,subject:'physics',correct:4}),initial);
+  let atlas = recordExpedition(initial,{...expedition,correct:4});
+  assert.equal(atlas.crystals,6);
+  assert.equal(litSubjects(atlas,2),1);
+  atlas = buildFacility(atlas,2);
+  assert.equal(atlas.camps[2],1);
+  atlas = recordExpedition(atlas,{...expedition,difficulty:'summit',correct:8});
+  assert.equal(rank(atlas),2);
+  assert.equal(buildFacility(atlas,2),atlas);
+  atlas = recordExpedition(atlas,{...expedition,subject:'chinese',correct:3,day:'2026-12-6',previousDay:'2026-12-5'});
+  assert.equal(atlas.daily.streak,2);
+  atlas = buildFacility(atlas,2);
+  assert.equal(atlas.camps[2],2);
+  assert.equal(litSubjects(atlas,1),0);
+  atlas = recordExpedition(atlas,{...expedition,correct:4,day:'2026-12-8',previousDay:'2026-12-7'});
+  assert.equal(atlas.daily.streak,1);
+  assert.equal(atlas.beacons['2.math'].difficulty,3);
+});
+
+test('一次远征使用所选学科的不同题目，结算前不能判胜',async () => {
+  const {items} = await loadCurriculum(1,'math');
+  const voyage = new Expedition(items,'scout',() => .6);
+  const seen = new Set();
+  for (let turn = 0; turn < 4; turn++) {
+    assert.equal(voyage.won,false);
+    const {word,answer} = voyage.round.question;
+    assert.ok(items.includes(word));
+    assert.equal(seen.has(word),false);
+    seen.add(word);
+    voyage.round.answer(answer);
+    assert.equal(voyage.round.answer(answer),undefined);
+    voyage.round.advance();
+  }
+  assert.equal(voyage.correct,4);
+  assert.equal(voyage.won,true);
+});
