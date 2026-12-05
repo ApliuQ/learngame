@@ -15,6 +15,45 @@ import {clockLevels,dialValue,hourAngle,shiftTime,targetTime} from '../src/learn
 import {coordinates,destination,geoLevels,latLabel,lonLabel} from '../src/learning/geography.js';
 import {practiceClock} from '../src/learning/session.js';
 import {displayYear,firstInversion,timelineLevels} from '../src/learning/timeline.js';
+import {leverLevels,leverTorques} from '../src/learning/lever.js';
+import {spellMarks,spellingLevels} from '../src/learning/spelling.js';
+import {elementLevels,matchElement} from '../src/learning/elements.js';
+
+test('元素档案柜的原子序数与化学符号一一配对，区分大小写',() => {
+  const all = Object.values(elementLevels).flatMap(({boards}) => boards.flat());
+  assert.equal(new Set(all.map(([number]) => number)).size,all.length);
+  assert.equal(new Set(all.map(([,symbol]) => symbol)).size,all.length);
+  for (const {boards} of Object.values(elementLevels)) for (const board of boards) {
+    for (const [number,symbol] of board) {
+      assert.ok(matchElement(number,symbol,board));
+      assert.equal(matchElement(number,symbol.toLowerCase(),board),false);
+      assert.equal(matchElement(number,board.find(([other]) => other !== number)[1],board),false);
+    }
+  }
+});
+
+test('拼写塔先标记准确位置，重复字母只能使用一次',() => {
+  assert.deepEqual(spellMarks('apple','ppppp'),['miss','exact','exact','miss','miss']);
+  assert.deepEqual(spellMarks('book','oooo'),['miss','exact','exact','miss']);
+  assert.deepEqual(spellMarks('book','obok'),['near','near','exact','exact']);
+  for (const [i,{words}] of Object.values(spellingLevels).entries()) {
+    assert.equal(words.length,3);
+    for (const [word] of words) assert.deepEqual(spellMarks(word,word),Array(i + 4).fill('exact'));
+  }
+});
+
+test('杠杆实验三档每项只有一个平衡点，挑战累加两个左力矩',() => {
+  assert.deepEqual(leverTorques([2,3,2,2],4),[8,8]);
+  for (const {tasks} of Object.values(leverLevels)) {
+    assert.equal(tasks.length,3);
+    for (const task of tasks) {
+      assert.equal([1,2,3,4].filter(slot => {
+        const [left,right] = leverTorques(task,slot);
+        return left === right;
+      }).length,1);
+    }
+  }
+});
 
 test('时序档案馆三档各有三页，校对识别最早颠倒处及公元前数字的方向',() => {
   assert.equal(displayYear([221,'秦统一六国',true]),'公元前 221 年');

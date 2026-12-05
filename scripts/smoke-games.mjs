@@ -19,6 +19,9 @@ const nonogramOnly = only === 'nonogram';
 const clockOnly = only === 'clock';
 const geographyOnly = only === 'geography';
 const timelineOnly = only === 'timeline';
+const leverOnly = only === 'lever';
+const spellingOnly = only === 'spelling';
+const elementsOnly = only === 'elements';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
@@ -26,7 +29,7 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -1045,6 +1048,120 @@ async function checkTimeline(name,cdp) {
   console.log(name + ' · timeline：三档通关、错序调整、暂停、重开、返回和刷新存档正常');
 }
 
+async function checkLever(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const slot = value => '[data-lever-slot="' + value + '"]';
+  const status = () => document.querySelector('.lever-panel .learning-session-body [role="status"]')?.textContent;
+  await send('Page.navigate',{url:origin + '/?lever#learning?play=lever'});
+  await wait(() => document.querySelector('[data-lever-title]'));
+  await use(slot(2),method);
+  await checkPracticeSession(cdp,use,method,status,'锁扣已扣好 · 右侧砝码位于第 1 格',name);
+  for (const [id,slots] of Object.entries({easy:[3,2,3],medium:[3,2,4],hard:[4,3,3]})) {
+    await level(id);
+    for (const [index,target] of slots.entries()) {
+      if (id === 'easy' && index === 0) {
+        await use('[data-lever-check]',method);
+        assert.match(await evaluate(status),/左侧下降，右砝码往外移/);
+      }
+      await use(slot(target),method);
+      await use('[data-lever-check]',method);
+      assert.match(await evaluate(status),/横杆平衡/);
+      if (id === 'hard' && index === 0) await capturePracticePage(cdp,'lever',name);
+      await use('[data-lever-next]',method);
+    }
+    assert.match(await evaluate(status),new RegExp('完成 3 项实验，共释放 ' + (id === 'easy' ? 4 : 3) + ' 次'));
+    await checkPracticeReturn(cdp,use,method,'lever');
+  }
+  await evaluate(() => {window.beforeLeverReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeLeverReload && document.querySelector('.lever-panel .game-best')?.textContent),/释放 4 次/);
+  console.log(name + ' · lever：三档通关、力矩反馈、暂停、重开、返回和刷新存档正常');
+}
+
+async function checkSpelling(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const status = () => document.querySelector('.spell-panel .learning-session-body [role="status"]')?.textContent;
+  const key = async value => {
+    if (method === 'touch') return use('[data-spell-key="' + value + '"]',method);
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key:value,code:value.length === 1 ? 'Key' + value.toUpperCase() : value});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key:value,code:value.length === 1 ? 'Key' + value.toUpperCase() : value});
+  };
+  const submit = async guess => {
+    for (const letter of guess) await key(letter);
+    await key('Enter');
+  };
+  await send('Page.navigate',{url:origin + '/?spelling#learning?play=spelling'});
+  await wait(() => document.querySelector('[data-spell-title]'));
+  await key('b');
+  await checkPracticeSession(cdp,use,method,status,'还可提交 6 次',name);
+  for (const [id,words] of Object.entries({easy:['book','fish','milk'],medium:['apple','plant','clock'],hard:['banana','pencil','rabbit']})) {
+    await level(id);
+    if (method === 'keyboard') await evaluate(() => document.activeElement.blur());
+    for (const [i,word] of words.entries()) {
+      if (id === 'easy' && i === 0) {
+        await key('x');
+        await key('Backspace');
+        await submit('oooo');
+        assert.equal(await evaluate(() => document.querySelectorAll('.spell-row .spell-exact').length),2);
+        await capturePracticePage(cdp,'spelling',name);
+      }
+      await submit(word);
+      assert.equal(await evaluate(status),'拼对了：' + word);
+      await use('[data-spell-next]',method);
+    }
+    assert.match(await evaluate(status),new RegExp('拼出 3 / 3 个单词，共提交 ' + (id === 'easy' ? 4 : 3) + ' 次'));
+    await checkPracticeReturn(cdp,use,method,'spelling');
+  }
+  await evaluate(() => {window.beforeSpellingReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeSpellingReload && document.querySelector('.spell-panel .game-best')?.textContent),/提交 4 次/);
+  console.log(name + ' · spelling：三档通关、重复字母反馈、退格、暂停、重开和刷新存档正常');
+}
+
+async function checkElements(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const number = value => '[data-element-number="' + value + '"]';
+  const symbol = value => '[data-element-symbol="' + value + '"]';
+  const status = () => document.querySelector('.elements-panel .learning-session-body [role="status"]')?.textContent;
+  await send('Page.navigate',{url:origin + '/?elements#learning?play=elements'});
+  await wait(() => document.querySelector('[data-elements-title]'));
+  await use(number(1),method);
+  await checkPracticeSession(cdp,use,method,status,'已归位 0 / 4，请选择元素。',name);
+  for (const [id,boards] of Object.entries({
+    easy:[{1:'H',6:'C',7:'N',8:'O'},{9:'F',15:'P',16:'S',17:'Cl'}],
+    medium:[{11:'Na',12:'Mg',13:'Al',19:'K'},{20:'Ca',26:'Fe',29:'Cu',30:'Zn'}],
+    hard:[{2:'He',5:'B',10:'Ne',14:'Si',18:'Ar'},{24:'Cr',25:'Mn',28:'Ni',47:'Ag',53:'I'}],
+  })) {
+    await level(id);
+    for (const [index,board] of boards.entries()) {
+      for (const [atomicNumber,label] of Object.entries(board)) {
+        await use(number(atomicNumber),method);
+        if (id === 'easy' && label === 'H') {
+          await use(symbol('O'),method);
+          assert.equal(await evaluate(status),'氢不是 O，请再试。');
+        }
+        await use(symbol(label),method);
+        assert.match(await evaluate(status),new RegExp('的符号是 ' + label + '。'));
+        if (id === 'medium' && index === 0 && label === 'Na') await capturePracticePage(cdp,'elements',name);
+      }
+      await use('[data-elements-next]',method);
+    }
+    assert.match(await evaluate(status),new RegExp('共试配 ' + ({easy:9,medium:8,hard:10})[id] + ' 次'));
+    await checkPracticeReturn(cdp,use,method,'elements');
+  }
+  await evaluate(() => {window.beforeElementsReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeElementsReload &&
+    document.querySelector('.elements-panel .game-best')?.textContent),/试配 9 次/);
+  console.log(name + ' · elements：三档通关、错配反馈、暂停、重开和刷新存档正常');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -1650,6 +1767,18 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'timeline';
       await checkTimeline(name,cdp);
     }
+    if (!only || leverOnly) {
+      mode = 'lever';
+      await checkLever(name,cdp);
+    }
+    if (!only || spellingOnly) {
+      mode = 'spelling';
+      await checkSpelling(name,cdp);
+    }
+    if (!only || elementsOnly) {
+      mode = 'elements';
+      await checkElements(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -1681,6 +1810,9 @@ try {
   if (!only || clockOnly) console.log('Chrome：钟楼校时覆盖 ' + selected.length + ' 种尺寸');
   if (!only || geographyOnly) console.log('Chrome：经纬领航覆盖 ' + selected.length + ' 种尺寸');
   if (!only || timelineOnly) console.log('Chrome：时序档案馆覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || leverOnly) console.log('Chrome：支点实验室覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || spellingOnly) console.log('Chrome：单词拼写塔覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || elementsOnly) console.log('Chrome：元素档案柜覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }
