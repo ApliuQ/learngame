@@ -109,10 +109,13 @@ export class Battle {
     this.deal(0, now);
     this.deal(1, now);
   }
+  nextQuestion(side) {
+    const other = this.players[1 - side];
+    return this.players[side].deck.next(other.question ? key(other.question.word) : null);
+  }
   deal(side, now) {
     const player = this.players[side];
-    const other = this.players[1 - side];
-    player.question = player.deck.next(other.question ? key(other.question.word) : null);
+    player.question = this.nextQuestion(side);
     player.phase = 'answering';
     player.started = now;
     player.feedback = null;
@@ -122,15 +125,17 @@ export class Battle {
       const min = limit ? Math.min(minMs, limit - 100) : minMs;
       const max = limit ? Math.min(maxMs, limit - 100) : maxMs;
       this.botAnswerAt = now + min + this.rng() * (max - min);
-      const {answer,mode,options} = player.question;
-      const guesses = mode === 'number' ? options : options.map((_,i) => i);
-      this.botAnswer = this.rng() < accuracy ? answer : choose(guesses.filter(i => i !== answer),this.rng);
+      const {answer,mode,options,available} = player.question;
+      const guesses = available ?? (mode === 'number' ? options : options.map((_,i) => i));
+      const misses = guesses.filter(i => i !== answer);
+      this.botAnswer = !misses.length || this.rng() < accuracy ? answer : choose(misses,this.rng);
     }
   }
   answer(side, choice, now) {
     if (this.status !== 'fighting' || !this.players[side] || !Number.isInteger(choice) || choice < 0) return;
     const player = this.players[side];
-    if (player.phase !== 'answering' || choice >= (player.question.mode === 'number' ? 1000 : player.question.options.length)) return;
+    if (player.phase !== 'answering' || choice >= (player.question.mode === 'number' ? 1000 : player.question.options.length) ||
+        (player.question.available && !player.question.available.includes(choice))) return;
     if (this.config.timePerQuestion && now >= player.started + this.config.timePerQuestion * 1000) {
       return this.resolve(side, null, now);
     }

@@ -12,9 +12,13 @@ export const games = {
   stack:{name:'叠高塔',icon:'🧱',rule:'答对加一层，答错塔身摇晃，先叠满八层获胜'},
   fish:{name:'钓鱼',icon:'🎣',rule:'钓起带正确答案的鱼，先钓满五条获胜'},
   blitz:{name:'限时快问快答',icon:'⚡',rule:'30 秒内每答对一题得一分，得分高者获胜'},
+  match:{name:'答题连连看',icon:'🧩',rule:'为高亮题目找到配对的答案，消除两组卡片获胜'},
+  board:{name:'大富翁棋盘',icon:'🎲',rule:'先答对再掷骰，按点数前进，先到终点获胜'},
 };
 
 export const mazeRoute = [[0,0],[1,0],[1,1],[2,1],[3,1],[3,2],[2,2],[2,3],[3,3]];
+export const boardRoute = [[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[4,2],[4,3],[4,4],
+  [3,4],[2,4],[1,4],[0,4],[0,3],[0,2],[0,1]];
 const mazeDirections = [
   {dx:0,dy:-1,label:'↑ 上'},{dx:1,dy:0,label:'→ 右'},
   {dx:0,dy:1,label:'↓ 下'},{dx:-1,dy:0,label:'← 左'},
@@ -40,7 +44,8 @@ export class SideGame extends Battle {
     if (!Object.hasOwn(games,mode) || mode === 'arena') throw new Error('未知游戏');
     super(words,{...config,mathFormat:'choice',shields:0},bot,rng);
     this.mode = mode;
-    this.target = {jump:12,dig:3,tug:5,race:100,shoot:6,maze:mazeRoute.length - 1,stack:8,fish:5}[mode] ?? 0;
+    this.target = {jump:12,dig:3,tug:5,race:100,shoot:6,maze:mazeRoute.length - 1,stack:8,fish:5,
+      match:2,board:boardRoute.length - 1}[mode] ?? 0;
     this.duration = {mole:45000,blitz:30000}[mode] ?? 0;
     const gems = mode === 'dig' ? new Set(shuffle(12,rng).slice(0,3)) : new Set();
     this.state = [0,1].map(() => ({progress:0,lives:3,opened:[],order:mode === 'dig' ? shuffle(12,rng) : []}));
@@ -64,6 +69,28 @@ export class SideGame extends Battle {
     if (this.duration && this.status === 'fighting' && !this.remaining(now)) return this.tick(now)[0];
     return super.answer(side,choice,now);
   }
+  nextQuestion(side) {
+    if (this.mode !== 'match') return super.nextQuestion(side);
+    const state = this.state[side];
+    if (!state.pairs || state.pairIndex === state.pairs.length) {
+      const pairs = [];
+      const prompts = new Set(), answers = new Set();
+      for (let attempt = 0; attempt < 12 && pairs.length < 4; attempt++) {
+        const question = super.nextQuestion(side);
+        const answer = question.options[question.answer];
+        if (prompts.has(question.prompt) || answers.has(answer)) continue;
+        prompts.add(question.prompt);
+        answers.add(answer);
+        pairs.push({...question,label:answer});
+      }
+      state.pairs = pairs;
+      state.pairOrder = shuffle(pairs.length,this.rng);
+      state.pairIndex = 0;
+    }
+    const {pairs,pairOrder,pairIndex} = state;
+    return {...pairs[pairIndex],options:pairOrder.map(i => pairs[i].label),
+      answer:pairOrder.indexOf(pairIndex),available:pairOrder.flatMap((i,j) => i >= pairIndex ? [j] : [])};
+  }
   onCorrect(side) {
     const state = this.state[side], combo = this.players[side].combo;
     if (this.mode === 'jump') state.progress = Math.min(this.target,state.progress + Math.min(3,combo));
@@ -77,6 +104,11 @@ export class SideGame extends Battle {
       if (Math.abs(this.pull) === this.target) this.finish(side);
     }
     if (this.mode === 'race') state.progress = Math.min(this.target,state.progress + 10 + 2 * Math.min(combo - 1,5));
+    if (this.mode === 'match' && ++state.pairIndex === state.pairs.length) state.progress++;
+    if (this.mode === 'board') {
+      state.roll = 1 + Math.floor(this.rng() * 6);
+      state.progress = Math.min(this.target,state.progress + state.roll);
+    }
     if (['mole','blitz','shoot','maze','stack','fish'].includes(this.mode)) state.progress++;
     if (this.target && state.progress >= this.target) this.finish(side);
     return {type:'correct',side};

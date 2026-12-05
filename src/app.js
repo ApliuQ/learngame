@@ -5,7 +5,7 @@ import {allLists, deleteList, exportLists, getProgress, getRecords, getSettings,
 import {play, setMuted, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, mathFormats, practiceItems, practiceSummary, questionKey, usesNumbers} from './practice.js';
 import {subjectNames} from './subjects.js';
-import {games, SideGame, mazeChoices, mazeRoute} from './games.js';
+import {boardRoute, games, SideGame, mazeChoices, mazeRoute} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
 
 const app = document.getElementById('app');
@@ -516,15 +516,18 @@ function lists(screen) {
 
 function gameBoard(match,engine) {
   const mode = match.game;
-  const totals = {shoot:'击落',maze:'路口',stack:'层',fish:'条鱼'};
-  const board = el('section',{class:'game-board game-' + mode,'aria-label':games[mode].name});
+  const totals = {shoot:'击落',maze:'路口',stack:'层',fish:'条鱼',match:'组',board:'格'};
+  const board = el('section',{class:mode === 'board' ? 'game-board' : 'game-board game-' + mode,'aria-label':games[mode].name});
   const clock = el('strong',{class:'game-clock'});
   const scenes = engine.state.map((state,i) => {
     const detail = el('span',{class:'game-progress'});
-    const field = el('div',{class:'game-field','aria-hidden':true});
+    const field = el('div',{class:mode === 'board' ? 'game-field board-track' : 'game-field','aria-hidden':true});
     const cells = mode === 'dig' ? Array.from({length:12},() => el('span',null,'？')) :
       mode === 'jump' ? Array.from({length:13},() => el('span',null,'▰')) :
       mode === 'maze' ? Array.from({length:16},() => el('span')) :
+      mode === 'board' ? boardRoute.map(([x,y],i) => el('span',{
+        style:'grid-column:' + (x + 1) + ';grid-row:' + (y + 1),
+      },i === 0 ? '始' : i === engine.target ? '终' : i)) :
       Object.hasOwn(totals,mode) ? Array.from({length:engine.target},() => el('span')) : [];
     const marker = el('span',{class:'game-marker'},mode === 'jump' ? '🐸' : '🏎️');
     for (const cell of cells) field.append(cell);
@@ -544,12 +547,18 @@ function gameBoard(match,engine) {
       const {progress,lives,opened} = state;
       detail.textContent = mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' :
         mode === 'race' ? progress + '%' : mode === 'dig' ? progress + ' / 3 宝石' :
-        engine.duration ? progress + ' 分' : Object.hasOwn(totals,mode) ? progress + ' / ' + engine.target + ' ' + totals[mode] :
+        engine.duration ? progress + ' 分' : Object.hasOwn(totals,mode) ? progress + ' / ' + engine.target + ' ' + totals[mode] +
+          (mode === 'board' && state.roll ? ' · 🎲 ' + state.roll + ' 点' : '') :
           Math.max(0,(i === 0 ? -1 : 1) * engine.pull) + ' / 5';
       if (mode === 'maze') {
         for (const [step,[x,y]] of mazeRoute.entries()) {
           const cell = cells[y * 4 + x];
           cell.classList.toggle('visited',step <= progress);
+          cell.classList.toggle('at',step === progress);
+          cell.classList.toggle('exit',step === engine.target);
+        }
+      } else if (mode === 'board') {
+        for (const [step,cell] of cells.entries()) {
           cell.classList.toggle('at',step === progress);
           cell.classList.toggle('exit',step === engine.target);
         }
@@ -573,6 +582,8 @@ function gameBoard(match,engine) {
       field.animate([{rotate:'0deg'},{rotate:'-5deg'},{rotate:'5deg'},{rotate:'0deg'}],{duration:320});
     } else if ((mode === 'shoot' || mode === 'fish' || mode === 'stack') && event.type === 'correct') {
       cells[state.progress - 1]?.animate([{scale:'.25',translate:'0 -.55rem'},{scale:'1',translate:'0 0'}],{duration:260});
+    } else if (mode === 'board' && event.type === 'correct') {
+      cells[state.progress].animate([{scale:.7},{scale:1.2},{scale:1}],{duration:360});
     }
   }
   render(0);
@@ -648,7 +659,7 @@ function battle(screen) {
     const shield = el('span',{class:'shields'});
     const combo = el('span',{class:'combo'});
     const feedback = el('p',{class:'feedback','aria-live':'polite'});
-    const prompt = el('div',{class:'prompt'});
+    const prompt = el('div',{class:game === 'match' ? 'prompt pair-prompts' : 'prompt'});
     const clock = el('span',{class:'clock'});
     const retry = el('span',{class:'retry'});
     const options = [0,1,2,3].map(i => button('—',() => playEvent(engine.answer(side,i,performance.now())),{disabled:true}));
@@ -697,7 +708,13 @@ function battle(screen) {
         ? Math.max(0,Math.ceil((timePerQuestion * 1000 - (now - player.started)) / 1000)) + ' 秒' : '不限时';
       if (q && q !== ui.question) {
         ui.question = q;
-        ui.prompt.textContent = q.prompt;
+        if (game === 'match') {
+          const {pairs,pairIndex} = engine.state[i];
+          ui.prompt.replaceChildren(...pairs.map((pair,j) => el('span',{
+            class:j === pairIndex ? 'pair-active' : '',hidden:j < pairIndex,
+            'aria-current':j === pairIndex ? 'true' : null,
+          },pair.prompt)));
+        } else ui.prompt.textContent = q.prompt;
         ui.prompt.classList.toggle('picture',q.mode === 'pic2en');
         const isMath = q.word.kind === 'math';
         const isSubject = q.word.kind === 'subject';
@@ -718,6 +735,7 @@ function battle(screen) {
         for (const [j,option] of ui.options.entries()) {
           option.textContent = game === 'mole' ? '🐹 ' + q.options[j] : q.options[j];
           option.className = q.mode === 'en2pic' ? 'picture' : isSubject ? 'subject-option' : '';
+          if (q.available) option.hidden = !q.available.includes(j);
           if (directions) {
             option.dataset.direction = directions[j];
             option.setAttribute('aria-label',directions[j] + '：' + q.options[j]);
@@ -736,7 +754,7 @@ function battle(screen) {
           option.classList.toggle('incorrect',!numeric && !!player.feedback && j === player.feedback.choice && !player.feedback.correct);
         }
       }
-      for (const option of ui.options) option.disabled = numeric || disabled;
+      for (const option of ui.options) option.disabled = numeric || disabled || option.hidden;
       for (const key of ui.numberButtons) key.disabled = !numeric || disabled;
       ui.numberInput.disabled = !numeric || disabled;
     }

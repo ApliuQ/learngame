@@ -84,6 +84,17 @@ small,.muted { color:var(--muted); }
 .shoot-options button::before, .fish-options button::before { content:''; display:block; width:1.35em; height:.9em; margin:0 auto .25em; background:currentColor; }
 .shoot-options button::before { clip-path:polygon(50% 0,60% 34%,100% 61%,100% 76%,59% 65%,64% 100%,36% 100%,41% 65%,0 76%,0 61%,40% 34%); }
 .fish-options button::before { clip-path:polygon(0 50%,20% 23%,48% 13%,70% 38%,100% 15%,95% 50%,100% 85%,70% 62%,48% 87%,20% 77%); }
+.board-track { display:grid; grid-template:repeat(5,1fr) / repeat(5,1fr); gap:.18rem; max-width:10rem; }
+.board-track span { display:grid; place-items:center; min-height:1.2rem; background:#353b59; border-radius:.2rem; font-size:.7rem; }
+.board-track .exit { outline:2px solid #f8d978; outline-offset:-2px; }
+.board-track .at { background:#9bf3cb; color:#142c36; font-weight:800; }
+.game-match .game-field { display:flex; gap:.3rem; }
+.game-match .game-field span { width:1rem; height:1rem; border:1px dashed #98a6cf; border-radius:.2rem; }
+.game-match .game-field .scored { background:#9bf3cb; border:0; }
+.prompt.pair-prompts:not(:empty) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; font-size:clamp(.8rem,2vw,1.1rem); }
+.pair-prompts span { padding:.32rem; border:1px solid #536086; border-radius:.32rem; color:#c0c9e0; overflow-wrap:anywhere; }
+.pair-prompts .pair-active { border-color:#f8d978; color:#f8d978; }
+.pair-prompts span[hidden], .match-options button[hidden] { display:block; visibility:hidden; }
 .shoot-options button.correct::before, .fish-options button.correct::before { animation:target-hit .35s ease-out; }
 @keyframes target-hit { to { translate:0 -.6em; scale:.2; opacity:.2; } }
 @keyframes uncover { from { opacity:0; transform:translateY(.45rem) scale(.9); } to { opacity:1; transform:none; } }

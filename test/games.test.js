@@ -118,3 +118,32 @@ test('快问快答暂停时停止计时，并按答对数决胜',() => {
   assert.equal(engine.summary().winner,0);
   assert.equal(engine.summary().elapsed,30000);
 });
+
+test('连连看保留错配的卡片，消除的选项不可再次作答',() => {
+  const engine = game('match');
+  const {question} = engine.players[0];
+  const wrong = question.available.find(i => i !== question.answer);
+  assert.equal(engine.answer(0,wrong,200).type,'wrong');
+  engine.tick(200);
+  assert.equal(engine.players[0].question.prompt,question.prompt);
+  play(engine,0,300);
+  assert.equal(engine.answer(0,question.answer,400),undefined);
+  assert.equal(engine.state[0].progress,0);
+  for (let i = 0; i < 8 && engine.status === 'fighting'; i++) play(engine,0,500 + i);
+  assert.equal(engine.summary().winner,0);
+  assert.equal(engine.summary().players[0].progress,2);
+  assert.equal(engine.summary().players[0].missed.length,1);
+});
+
+test('棋盘答对才掷骰，最后一步不会越过终点',() => {
+  const engine = game('board');
+  play(engine,0,200,false);
+  assert.equal(engine.state[0].roll,undefined);
+  assert.equal(engine.state[0].progress,0);
+  play(engine,0,300);
+  assert.equal(engine.state[0].roll,4);
+  assert.equal(engine.state[0].progress,4);
+  for (let i = 0; i < 3; i++) play(engine,0,400 + i);
+  assert.equal(engine.summary().winner,0);
+  assert.equal(engine.summary().players[0].progress,15);
+});
