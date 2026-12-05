@@ -100,6 +100,21 @@ test('三年级语文和科学各有至少百题，覆盖阅读表达与现象�
   }
 });
 
+test('七年级历史、地理和生物学各有至少百题，覆盖本年级核心主题',async () => {
+  const samples = [
+    ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
+    ['geography','经纬网','经度为 0° 的经线','本初子午线'],
+    ['biology','植物根、茎和叶','叶内制造的有机物运往其他部分的结构','筛管'],
+  ];
+  for (const [subject,topic,clue,answer] of samples) {
+    const {items,units} = await loadCurriculum(7,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt.endsWith('：' + clue))?.answer,answer);
+  }
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
