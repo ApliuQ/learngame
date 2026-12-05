@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import {mkdir, writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {games} from '../src/games.js';
+
+const origin = process.env.SITE_URL ?? 'http://localhost:5173';
+const chrome = process.env.CHROME_URL ?? 'http://localhost:9335';
+const output = resolve(process.argv[2] ?? 'screenshots');
+const only = process.env.SMOKE_GAME;
+const modes = only ? only.split(',') : Object.keys(games);
+const viewports = {
+  phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
+};
+const profile = JSON.stringify({mathFormat:'choice',muted:true,bgm:false,vibration:false,config:{
+  questionLimit:5,timePerQuestion:0,roundSeconds:20,
+}});
+const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
+await mkdir(output,{recursive:true});
+
+async function connect(url) {
+  const socket = new WebSocket(url);
+  await new Promise((resolve,reject) => {
+    socket.addEventListener('open',resolve,{once:true});
+    socket.addEventListener('error',reject,{once:true});
+  });
+  const pending = new Map(), errors = [];
+  let sequence = 0;
+  socket.addEventListener('message',({data}) => {
+    const {id,method,params,result,error} = JSON.parse(data);
+    if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+    const request = pending.get(id);
+    if (!request) return;
+    pending.delete(id);
+    if (error) request.reject(new Error(error.message));
+    else request.resolve(result);
+  });
+  const send = (method,params = {}) => new Promise((resolve,reject) => {
+    pending.set(++sequence,{resolve,reject});
+    socket.send(JSON.stringify({id:sequence,method,params}));
+  });
+  const evaluate = async (fn,...args) => {
+    const expression = '(' + fn + ')(...' + JSON.stringify(args) + ')';
+    const result = await send('Runtime.evaluate',{expression,returnByValue:true});
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    return result.result.value;
+  };
+  async function wait(fn,...args) {
+    for (let i = 0; i < 140; i++) {
+      const result = await evaluate(fn,...args).catch(error => {
+        if (!error.message.includes('context')) throw error;
+      });
+      if (result) return result;
+      await delay(65);
+    }
+    throw new Error('等待失败：' + fn + ' ' + JSON.stringify(args));
+  }
+  return {send,evaluate,wait,errors,close:() => socket.close()};
+}
+
+const prefix = 'word-arena.sync.';
+function buttonFor(side,correct) {
+  const panel = document.querySelector('.side-' + side);
+  const prompt = panel?.querySelector('.pair-active, .prompt:not(.pair-prompts)')?.textContent;
+  if (!prompt) return null;
+  const values = (prompt.match(/\d+/g) ?? []).map(Number);
+  if (values.length !== 2) throw new Error('无法识别两项算式：' + prompt);
+  const answer = prompt.includes('−') ? values[0] - values[1] : values[0] + values[1];
+  const buttons = [...panel.querySelectorAll('.options button')];
+  const index = buttons.findIndex(button => !button.disabled && !button.hidden &&
+    (Number(button.textContent.replace(/[^\d-]/g,'')) === answer) === correct);
+  return index < 0 ? null : {index};
+}
+
+async function check(name,[width,height,mobile],browser) {
+  const created = await browser.send('Target.createBrowserContext');
+  const browserContextId = created.browserContextId;
+  const {targetId} = await browser.send('Target.createTarget',{url:'about:blank',browserContextId});
+  const tab = (await (await fetch(chrome + '/json/list')).json()).find(target => target.id === targetId);
+  const cdp = await connect(tab.webSocketDebuggerUrl);
+  const {send,evaluate,wait} = cdp;
+  let mode;
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+    await send('Emulation.setTouchEmulationEnabled',{enabled:true});
+    await send('Page.navigate',{url:origin + '/?regression#home?arena=math'});
+    await wait(() => document.querySelector('.game-picker')?.children.length);
+    await evaluate((prefix,profile) => localStorage.setItem(prefix + 'settings',profile),prefix,profile);
+    for (const [round,id] of modes.entries()) {
+      mode = id;
+      assert.ok(Object.hasOwn(games,mode),mode);
+      const board = mode === 'arena' ? null : mode === 'board' ? '.board-track' : '.game-' + mode;
+      const args = '?arena=math&game=' + mode;
+      const url = origin + '/?regression=' + mode + '#' + 'battle' + args;
+      await send('Page.navigate',{url});
+      await wait((board) => document.querySelector('.screen-battle .battle-content') &&
+        (!board || document.querySelector(board)) && !document.querySelector('.side-0 .options button').disabled,board);
+      const perform = async (side,correct,method) => {
+        const button = await evaluate(buttonFor,side,correct);
+        if (!button) return false;
+        const {index} = button;
+        if (method === 'keyboard') {
+          const key = ['asdf','jkl;'][side][index];
+          const code = key === ';' ? 'Semicolon' : 'Key' + key.toUpperCase();
+          await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+          await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+        } else {
+          const point = await evaluate((side,index) => {
+            const button = document.querySelectorAll('.side-' + side + ' .options button')[index];
+            button.scrollIntoView({block:'center'});
+            const r = button.getBoundingClientRect();
+            return {x:r.x + r.width / 2,y:r.y + r.height / 2};
+          },side,index);
+          await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+          await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        }
+        return true;
+      };
+      assert.ok(await perform(0,false,'keyboard'));
+      await wait(() => document.querySelector('.side-0 .explanation')?.textContent);
+      assert.ok(await perform(1,false,'touch'));
+      await wait(() => document.querySelector('.side-1 .explanation')?.textContent);
+      await wait(buttonFor,0,true);
+      assert.ok(await perform(0,true,'touch'));
+      await wait(() => document.querySelector('.side-0 .feedback')?.textContent === '答对！');
+      await wait(buttonFor,1,true);
+      assert.ok(await perform(1,true,'keyboard'));
+      await wait(() => document.querySelector('.side-1 .feedback')?.textContent === '答对！');
+      assert.equal(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),true,'横向溢出');
+      await evaluate(() => scrollTo(0,0));
+      const metrics = await send('Page.getLayoutMetrics');
+      const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:true,clip:{
+        x:0,y:0,width,height:Math.max(height,Math.ceil(metrics.cssContentSize.height)),scale:1,
+      }});
+      await writeFile(resolve(output,mode + '-' + name + '.png'),Buffer.from(data,'base64'));
+      for (let i = 0; i < 15; i++) {
+        if (await evaluate(() => Boolean(document.querySelector('.result-title')))) break;
+        for (const side of [0,1]) await perform(side,side === 0,i % 2 ? 'touch' : 'keyboard');
+        await delay(725);
+      }
+      await wait(() => document.querySelector('.result-title h2')?.textContent);
+      await send('Page.navigate',{url:origin + '/?regression=after-' + mode + '#home' + args});
+      await wait(() => document.querySelector('.game-picker'));
+      await send('Page.reload',{ignoreCache:true});
+      await wait(() => document.querySelector('.game-picker'));
+      const saved = await evaluate((prefix,mode) => ({
+        best:JSON.parse(localStorage.getItem(prefix + 'math.best') ?? '{}')[mode],
+        wrong:JSON.parse(localStorage.getItem(prefix + 'math.wrongbook') ?? '[]').length,
+        entries:Object.keys(JSON.parse(localStorage.getItem(prefix + 'profile') ?? '{}').played ?? {}).length,
+        card:document.querySelector('.game-picker button[aria-pressed=true] .game-best')?.textContent,
+      }),prefix,mode);
+      assert.ok(Number.isFinite(saved.best));
+      assert.ok(saved.wrong > 0);
+      assert.equal(saved.entries,round + 1);
+      assert.match(saved.card,new RegExp('最佳成绩：' + saved.best + '(?!\\d)'));
+      console.log(name + ' · ' + mode + '：触控、键盘、截图、结算、重载存档正常');
+    }
+    assert.deepEqual(cdp.errors,[]);
+  } catch (error) {
+    throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
+  } finally {
+    cdp.close();
+    await browser.send('Target.disposeBrowserContext',{browserContextId});
+  }
+}
+
+const version = await (await fetch(chrome + '/json/version')).json();
+const browser = await connect(version.webSocketDebuggerUrl);
+try {
+  const selected = process.env.SMOKE_VIEWPORT ? [process.env.SMOKE_VIEWPORT] : Object.keys(viewports);
+  for (const name of selected) assert.ok(viewports[name],name);
+  const outcomes = await Promise.allSettled(selected.map(name => check(name,viewports[name],browser)));
+  const failures = outcomes.flatMap(outcome => outcome.status === 'rejected' ? [outcome.reason] : []);
+  if (failures.length) throw new AggregateError(failures,'Chrome 回归失败');
+  console.log('Chrome：' + selected.length + ' 种尺寸 × ' + modes.length + ' 种玩法，均使用两种输入方式');
+} finally {
+  browser.close();
+}

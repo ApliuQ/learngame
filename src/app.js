@@ -751,7 +751,9 @@ function battle(screen) {
     toolbar());
   const fight = el('div',{class:'battle-content'},scene?.board,
     el('div',{class:'fight-grid' + (match.bot ? ' duel-bot' : '')},sides.map(side => side.panel)));
-  screen.append(bar,fight,notice,overlay);
+  screen.append(bar);
+  if (!mini) screen.append(notice);
+  screen.append(fight,overlay);
   function render(now) {
     scene?.render(now);
     for (const [i,ui] of sides.entries()) {
