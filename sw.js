@@ -1,7 +1,7 @@
-const cacheName = 'word-arena-offline-v1';
+const cacheName = 'word-arena-offline-v2';
 const scope = new URL(self.registration.scope);
 const assets = ['./', './index.html', './style.css', './icon.svg', './manifest.webmanifest',
-  './src/app.js', './src/data.js', './src/engine.js', './src/storage.js', './src/audio.js'];
+  './src/app.js', './src/data.js', './src/engine.js', './src/storage.js', './src/audio.js', './src/practice.js', './src/subjects.js'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)).then(() => self.skipWaiting()));
 });

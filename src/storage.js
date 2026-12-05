@@ -1,5 +1,6 @@
 import {builtins, defaultConfig, difficulties, grades, heroes, modeLabels} from './data.js';
 import {levelCount} from './engine.js';
+import {arenas, mathFormats, questionKey} from './practice.js';
 
 const prefix = 'word-arena.sync.';
 const memory = new Map();
@@ -29,6 +30,7 @@ export function getSettings() {
     name2:typeof s.name2 === 'string' ? s.name2 : '',
     opponent:s.opponent === 'bot' ? 'bot' : 'human',
     difficulty:difficulties.some(d => d.id === s.difficulty) ? s.difficulty : 'tongzhuo',
+    mathFormat:Object.hasOwn(mathFormats,s.mathFormat) ? s.mathFormat : 'number',
     muted:s.muted === true, bgm:s.bgm !== false,
     config:{...defaultConfig, mode:Object.hasOwn(modeLabels,c.mode) ? c.mode : defaultConfig.mode,
       timePerQuestion:[0,5,8,10,15].includes(c.timePerQuestion) ? c.timePerQuestion : defaultConfig.timePerQuestion,
@@ -108,25 +110,27 @@ export function importLists(text) {
 }
 export const exportLists = () => JSON.stringify({app:'word-arena',version:1,exportedAt:Date.now(),lists:userLists()},null,2);
 
-export const getProgress = () => read('campaign',{unlocked:1,stars:{}});
-export const getWrongBook = () => read('wrongbook',[]);
-export const getRecords = () => read('records',{});
+const arenaKey = (name, arena) => Object.hasOwn(arenas,arena) && arena !== 'word' ? arena + '.' + name : name;
+export const getProgress = arena => read(arenaKey('campaign',arena),{unlocked:1,stars:{}});
+export const getWrongBook = arena => read(arenaKey('wrongbook',arena),[]);
+export const getRecords = arena => read(arenaKey('records',arena),{});
 export function recordSolo(battle, summary, stars) {
-  const book = new Map(getWrongBook().map(w => [w.en.toLowerCase(),w]));
+  const {arena} = battle;
+  const book = new Map(getWrongBook(arena).map(w => [questionKey(w),w]));
   for (const word of summary.players[0].missed) {
-    const id = word.en.toLowerCase();
+    const id = questionKey(word);
     book.set(id,{...word,wrong:(book.get(id)?.wrong || 0) + 1});
   }
-  write('wrongbook',[...book.values()].slice(-500));
+  write(arenaKey('wrongbook',arena),[...book.values()].slice(-500));
   if (battle.kind === 'bot') {
-    const all = getRecords(), id = battle.bot.id;
+    const all = getRecords(arena), id = battle.bot.id;
     const record = all[id] || {wins:0,losses:0};
     record[summary.winner === 0 ? 'wins' : 'losses']++;
-    write('records',{...all,[id]:record});
+    write(arenaKey('records',arena),{...all,[id]:record});
   } else if (stars > 0) {
-    const progress = getProgress(), level = battle.level;
+    const progress = getProgress(arena), level = battle.level;
     progress.unlocked = Math.max(progress.unlocked,Math.min(level + 1,levelCount));
     progress.stars[level] = Math.max(progress.stars[level] || 0,stars);
-    write('campaign',progress);
+    write(arenaKey('campaign',arena),progress);
   }
 }

@@ -3,9 +3,11 @@ import {Battle, canPlay, earnedStars, levelCount, levelProfile} from './engine.j
 import {allLists, deleteList, exportLists, getProgress, getRecords, getSettings, getWrongBook,
   importLists, parseWords, putSettings, recordSolo, saveList, userLists} from './storage.js';
 import {play, setMuted, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
+import {arenas, mathFormats, practiceItems, practiceSummary, questionKey, usesNumbers} from './practice.js';
+import {subjectNames} from './subjects.js';
 
 const app = document.getElementById('app');
-let settings = getSettings(), dispose = () => {}, route = '', draftDirty = false;
+let settings = getSettings(), dispose = () => {}, route = '', draftDirty = false, arena = 'word';
 let setupStep = 0, campaignPage = -1, botHero = null, activeMatch = null, completed = null;
 const screens = {home,setup,lists,levels,battle,result};
 const listFor = id => allLists().find(l => l.id === id);
@@ -89,7 +91,9 @@ function paint() {
 }
 function go(name, query = '') {
   draftDirty = false;
-  const hash = '#' + name + (query ? '?' + query : '');
+  const args = new URLSearchParams(query);
+  if (arena !== 'word') args.set('arena',arena);
+  const hash = '#' + name + (args.size ? '?' + args : '');
   if (location.hash !== hash) history.pushState(null,'',hash);
   route = name;
   paint();
@@ -100,11 +104,14 @@ function editRoute(query) {
 function fromHash() {
   const [name, query = ''] = location.hash.slice(1).split('?');
   const args = new URLSearchParams(query);
+  const nextArena = Object.hasOwn(arenas,args.get('arena')) ? args.get('arena') : 'word';
+  if (arena !== nextArena) campaignPage = -1;
+  arena = nextArena;
   if (name === 'setup') {
     setupStep = args.get('step') === 'heroes' ? 1 : 0;
     if (['bot','human'].includes(args.get('kind'))) store({opponent:args.get('kind')});
   }
-  route = Object.hasOwn(screens,name) ? name : 'home';
+  route = Object.hasOwn(screens,name) && (name !== 'lists' || arena === 'word') ? name : 'home';
   paint();
 }
 function setSetupStep(step) {
@@ -123,14 +130,21 @@ function home(screen) {
   };
   screen.append(el('div',{class:'home-tools'},toolbar()),
     el('div',{class:'home-decoration', 'aria-hidden':true},heroArt(heroes[0],true),heroArt(heroes[15],true)),
-    el('section',{class:'home-body'},el('p',{class:'eyebrow'},'WORD ARENA'),
-      el('h1',null,'单词擂台'),
-      el('p',{class:'tagline'},'5 大学院 · 50 位英雄 · 看图学单词'),
+    el('section',{class:'home-body'},el('p',{class:'eyebrow'},'LEARNING ARENA'),
+      el('h1',null,arenas[arena].name),
+      el('p',{class:'tagline'},'选一个擂台，和英雄一起挑战'),
+      el('div',{class:'arena-picker',role:'group','aria-label':'选择擂台'},Object.entries(arenas).map(([id,info]) =>
+        button([el('span',{class:'arena-icon','aria-hidden':true},info.icon),el('strong',null,info.name),
+          el('small',null,info.description)],() => {
+          arena = id;
+          campaignPage = -1;
+          go('home');
+        },{class:id === arena ? 'selected' : '', 'aria-pressed':String(id === arena)}))),
       el('div',{class:'home-actions'},
         button('双人对战',() => start('human'),{class:'primary'}),
         button('挑战电脑',() => start('bot')),
         button('单人闯关',() => {campaignPage = -1; go('levels');}),
-        button('词表管理',() => go('lists'))),
+        arena === 'word' ? button('词表管理',() => go('lists')) : null),
       el('p',{class:'muted'},'双人同屏 · 打电脑 · 单人闯关')));
 }
 function wordListCard(list, action) {
@@ -175,8 +189,10 @@ function selectHero(label, id, onSelect) {
   return el('section',{class:'panel hero-picker'},el('h2',null,label),figure,choices);
 }
 function setup(screen) {
-  screen.append(header(setupStep ? '选择英雄' : '对战设置',() => setupStep ? setSetupStep(0) : go('home')));
-  let chosen = listFor(settings.listId) || allLists()[0];
+  const isWord = arena === 'word';
+  screen.append(header(arenas[arena].name + ' · ' + (setupStep ? '选择英雄' : '对战设置'),
+    () => setupStep ? setSetupStep(0) : go('home')));
+  let chosen = isWord ? listFor(settings.listId) || allLists()[0] : null;
   if (!setupStep) {
     let filter = '全部';
     const chooser = el('div',null);
@@ -198,14 +214,17 @@ function setup(screen) {
       next.disabled = !canPlay(chosen.words);
       feedback.textContent = chosen.name + ' · ' + (next.disabled ? '至少需要 4 个不同的英文和中文词条' : chosen.words.length + ' 词');
     };
-    render();
+    if (isWord) render();
     screen.append(el('div',{class:'setup-columns'},
-      el('section',{class:'panel'},el('h2',null,'选词表'),chooser,el('div',{class:'actions'},peek,button('管理词表',() => go('lists','back=setup'))),feedback),
+      isWord ? el('section',{class:'panel'},el('h2',null,'选词表'),chooser,el('div',{class:'actions'},peek,
+        button('管理词表',() => go('lists','back=setup'))),feedback)
+        : el('section',{class:'panel'},el('h2',null,'练习内容'),el('p',null,practiceSummary(arena))),
       el('section',{class:'panel config'},el('h2',null,'对战规则'),
-        picker('题型',Object.entries(modeLabels),settings.config.mode,value => config({mode:value})),
+        isWord ? picker('题型',Object.entries(modeLabels),settings.config.mode,value => config({mode:value})) :
+          usesNumbers(arena) ? mathFormatPicker() : el('p',{class:'muted'},'作答方式：四选一'),
         picker('对战时长',[[1200,'短局'],[2000,'标准'],[3000,'长局']],settings.config.maxHp,value => config({maxHp:Number(value)})),
         picker('每题限时',[[5,'5 秒'],[8,'8 秒'],[10,'10 秒'],[15,'15 秒'],[0,'不限时']],settings.config.timePerQuestion,value => config({timePerQuestion:Number(value)})),
-        picker('对战中读词',[[0,'关'],[1,'开']],Number(settings.config.speakInBattle),value => config({speakInBattle:value === '1'})),
+        isWord || arena === 'grade2' ? picker('对战中读词',[[0,'关'],[1,'开']],Number(settings.config.speakInBattle),value => config({speakInBattle:value === '1'})) : null,
         next)));
     return;
   }
@@ -227,7 +246,7 @@ function setup(screen) {
       return;
     }
     const hero = heroFor(botHero);
-    const records = getRecords();
+    const records = getRecords(arena);
     opponent.replaceChildren(filters,el('div',{class:'panel'},el('h2',null,'电脑 · ' + hero.name),heroArt(hero),
       button('换一个',() => {chooseBot(); drawOpponent();}),
       el('div',{class:'difficulty'},difficulties.map(item => {
@@ -244,28 +263,39 @@ function setup(screen) {
     }),textField('玩家一昵称',settings.name1,name1 => store({name1}),{maxlength:14})),
     opponent),
     el('div',{class:'actions center'},button('开战',() => {
-      if (!canPlay(chosen.words)) {toast('当前词表无法开战'); return;}
+      if (isWord && !canPlay(chosen.words)) {toast('当前词表无法开战'); return;}
       const bot = settings.opponent === 'bot' ? difficulties.find(d => d.id === settings.difficulty) : null;
       begin(chosen,bot ? 'bot' : 'human',bot,bot ? botHero : settings.hero2,
         bot ? '电脑 · ' + bot.name : settings.name2);
     },{class:'primary'})));
 }
-function begin(list, kind, bot, hero2, name2, level) {
-  activeMatch = {list,kind,bot,level,heroes:[heroFor(settings.hero1),heroFor(hero2)],
+function mathFormatPicker() {
+  return picker('数学作答方式',Object.entries(mathFormats),settings.mathFormat,mathFormat => store({mathFormat}));
+}
+function createMatch(list, kind, bot, hero2, name2, level) {
+  const isWord = arena === 'word';
+  return {arena,list,kind,bot,level,items:isWord ? list.words : practiceItems(arena,level),
+    topic:isWord ? list.name : practiceSummary(arena,level),heroes:[heroFor(settings.hero1),heroFor(hero2)],
     names:[settings.name1 || '玩家一',name2 || '玩家二'],
-    config:{...settings.config,...(kind === 'campaign' ? {speakInBattle:false} : {})}};
+    config:{...settings.config,arena,mathFormat:settings.mathFormat,...(kind === 'campaign' ? {speakInBattle:false} : {})}};
+}
+function begin(list, kind, bot, hero2, name2, level) {
+  activeMatch = createMatch(list,kind,bot,hero2,name2,level);
   go('battle');
 }
 function levels(screen) {
-  const progress = getProgress();
+  const isWord = arena === 'word';
+  const progress = getProgress(arena);
   if (campaignPage < 0) campaignPage = Math.floor((progress.unlocked - 1) / 10);
-  const playable = allLists().filter(l => canPlay(l.words));
-  const list = playable.find(l => l.id === settings.listId) || playable[0];
+  const playable = isWord ? allLists().filter(l => canPlay(l.words)) : [];
+  const list = playable.find(l => l.id === settings.listId) || playable[0] || null;
   const page = campaignPage;
-  const book = getWrongBook();
+  const book = getWrongBook(arena);
+  const bookTitle = isWord ? '错词本' : '错题本';
   const changePage = n => {campaignPage = n; paint();};
   const left = el('div',{class:'panel campaign-tools'},
-    picker('闯关词表',playable.map(l => [l.id,l.name]),list.id,listId => {store({listId}); paint();}),
+    isWord ? picker('闯关词表',playable.map(l => [l.id,l.name]),list.id,listId => {store({listId}); paint();}) :
+      usesNumbers(arena) ? mathFormatPicker() : el('p',null,practiceSummary(arena)),
     el('div',{class:'level-avatar'},heroArt(heroFor(settings.hero1)),button('更换英雄',() => {
       dialog('选择闯关英雄',(body,close) => {
         let selected = settings.hero1;
@@ -273,34 +303,41 @@ function levels(screen) {
           button('确认',() => {store({hero1:selected}); close(); paint();},{class:'primary'}));
       });
     })),
-    button('错词本 ' + book.length,() => wrongBook(book)));
+    button(bookTitle + ' ' + book.length,() => wrongBook(book,bookTitle)));
   const entries = Array.from({length:10},(_,i) => page * 10 + i + 1).map(level => {
     const locked = level > progress.unlocked, stars = progress.stars[level] || 0;
     return button([el('strong',null,'第 ' + level + ' 关'),level % 10 === 0 ? el('small',{class:'pill'},'首领关') : null,
+      !isWord ? el('small',null,practiceSummary(arena,level)) : null,
       el('span',{class:'stars'},locked ? '🔒 未解锁' : '★'.repeat(stars) + '☆'.repeat(3 - stars))],() => {
       const i = (level - 1) % heroes.length;
       const hero = heroes[i].id === settings.hero1 ? heroes[(i + 25) % heroes.length] : heroes[i];
       begin(list,'campaign',levelProfile(level),hero.id,'第 ' + level + ' 关 · ' + hero.name,level);
     },{class:'level' + (locked ? ' locked' : ''),disabled:locked});
   });
-  screen.append(header('单人闯关'),left,el('div',{class:'level-grid'},entries),el('div',{class:'actions center'},
+  screen.append(header(arenas[arena].name + ' · 单人闯关'),left,el('div',{class:'level-grid'},entries),el('div',{class:'actions center'},
     button('上一页',() => changePage(page - 1),{disabled:page === 0}),el('span',null,'第 ' + (page + 1) + ' / ' + levelCount / 10 + ' 页'),
     button('下一页',() => changePage(page + 1),{disabled:(page + 1) * 10 >= levelCount})));
 }
-function wrongBook(words) {
-  const sorted = [...words].sort((a,b) => b.wrong - a.wrong || a.en.localeCompare(b.en));
-  dialog('错词本（' + words.length + ' 个）',body => {
+function reviewRow(item, note) {
+  const isMath = item.kind === 'math';
+  const isSubject = item.kind === 'subject';
+  return el('div',{class:'word-row'},el('strong',null,isMath ? item.expression + ' =' : isSubject ? item.prompt : item.en),
+    el('span',null,(isMath ? item.result : isSubject ? item.answer : item.zh) + note),
+    isMath || isSubject ? null : button('🔊',() => speak(item.en),{'aria-label':'朗读 ' + item.en}));
+}
+function wrongBook(words,title) {
+  const sorted = [...words].sort((a,b) => b.wrong - a.wrong || questionKey(a).localeCompare(questionKey(b)));
+  dialog(title + '（' + words.length + ' 个）',body => {
     const content = el('div',{class:'word-preview'});
     const nav = el('div',{class:'actions'});
     const draw = (page = 0) => {
       const size = 8, pages = Math.max(1,Math.ceil(sorted.length / size));
       content.replaceChildren(...(sorted.length ? sorted.slice(page * size,(page + 1) * size).map(word =>
-        el('div',{class:'word-row'},el('strong',null,word.en),el('span',null,word.zh + ' · 错 ' + word.wrong + ' 次'),
-          button('🔊',() => speak(word.en),{'aria-label':'朗读 ' + word.en}))) : ['还没有错词，继续保持！']));
+        reviewRow(word,' · 错 ' + word.wrong + ' 次')) : ['还没有记录，继续保持！']));
       nav.replaceChildren(button('上一页',() => draw(page - 1),{disabled:page === 0}),
         '第 ' + (page + 1) + ' / ' + pages + ' 页',button('下一页',() => draw(page + 1),{disabled:page + 1 === pages}));
     };
-    body.append(el('p',{class:'muted'},'打错过的词都记在这里，错得多的排前面。'),content,nav);
+    body.append(el('p',{class:'muted'},'答错或超时的题记在这里，错得多的排前面。'),content,nav);
     draw();
   });
 }
@@ -407,14 +444,13 @@ function lists(screen) {
 }
 
 function battle(screen) {
-  if (!activeMatch) {
-    const selected = listFor(settings.listId);
-    activeMatch = {list:selected && canPlay(selected.words) ? selected : allLists()[0],kind:'human',bot:null,
-      heroes:[heroFor(settings.hero1),heroFor(settings.hero2)],names:[settings.name1 || '玩家一',settings.name2 || '玩家二'],
-      config:{...settings.config}};
+  if (activeMatch?.arena !== arena) {
+    const selected = arena === 'word' ? listFor(settings.listId) : null;
+    const list = arena !== 'word' ? null : selected && canPlay(selected.words) ? selected : allLists()[0];
+    activeMatch = createMatch(list,'human',null,settings.hero2,settings.name2);
   }
   const match = activeMatch;
-  const engine = new Battle(match.list.words,match.config,match.bot);
+  const engine = new Battle(match.items,match.config,match.bot);
   const {config:rules} = match;
   const {maxHp,timePerQuestion,superCharge} = rules;
   const overlay = el('div',{class:'battle-overlay'});
@@ -425,6 +461,18 @@ function battle(screen) {
   };
   let frame, koTimer, active = true;
   let started = performance.now() + 3000, lastCount = 4, lastStatus = '';
+  function enterNumber(side,key) {
+    const player = engine.players[side];
+    if (engine.status !== 'fighting' || (side === 1 && match.bot) ||
+        player.phase !== 'answering' || player.question.mode !== 'number') return false;
+    const input = sides[side].numberInput;
+    if (/^\d$/.test(key)) {
+      if (input.value.length < 3) input.value = input.value === '0' ? key : input.value + key;
+    } else if (key === 'Backspace') input.value = input.value.slice(0,-1);
+    else if (key === 'Delete') input.value = '';
+    else if (key === 'Enter' && input.value) playEvent(engine.answer(side,Number(input.value),performance.now()));
+    return true;
+  }
   function pause() {
     const now = performance.now();
     if (engine.status === 'fighting' || (engine.status === 'ready' && !overlay.hidden)) {
@@ -463,22 +511,37 @@ function battle(screen) {
     const clock = el('span',{class:'clock'});
     const retry = el('span',{class:'retry'});
     const options = [0,1,2,3].map(i => button('—',() => playEvent(engine.answer(side,i,performance.now())),{disabled:true}));
+    const choices = el('div',{class:'options'},options);
+    const computer = side === 1 && !!match.bot;
+    const numberInput = el('input',{class:'number-input',type:'text',inputmode:'none',readonly:true,placeholder:'？',
+      'aria-label':match.names[side] + '的数字答案',disabled:true});
+    const numberButtons = computer ? [] : ['7','8','9','4','5','6','1','2','3','Backspace','0','Enter']
+      .map(key => button(key === 'Enter' ? '提交' : key === 'Backspace' ? '⌫' : key,() => enterNumber(side,key),
+        {disabled:true,'aria-label':key === 'Backspace' ? '删除一位' : key === 'Enter' ? '提交数字答案' : key}));
+    const keypad = el('div',{class:'numeric-pad','data-side':side,hidden:true},numberInput,
+      computer ? null : el('div',{class:'number-buttons'},numberButtons));
+    const guide = el('small',null,computer ? '电脑自动答题' : '');
     const superMove = button('必杀技',() => playEvent(engine.super(side,performance.now())),{class:'super',disabled:true});
     const panel = el('section',{class:'fighter side-' + side,style:'--hero:' + hero.color},
       el('div',{class:'fighter-header'},art,el('div',{class:'fighter-meta'},
         el('h2',null,match.names[side]),el('span',null,hero.name),el('div',{class:'hp',role:'meter','aria-label':'生命值','aria-valuemin':0,'aria-valuemax':maxHp},hp,hpLabel),
         el('div',{class:'fighter-tags'},shield,combo))),
-      el('section',{class:'question'},el('div',{class:'question-meta'},retry,clock),prompt,el('div',{class:'options'},options),feedback),
-      el('div',{class:'fighter-foot'},superMove,el('small',null,side === 0 ? 'A S D F · W 必杀' : match.bot ? '电脑自动答题' : 'J K L ; · P 必杀')));
-    return {panel,art,hp,hpLabel,shield,combo,feedback,prompt,clock,retry,options,superMove,question:null,phase:null};
+      el('section',{class:'question'},el('div',{class:'question-meta'},retry,clock),prompt,choices,keypad,feedback),
+      el('div',{class:'fighter-foot'},superMove,guide));
+    return {panel,art,hp,hpLabel,shield,combo,feedback,prompt,clock,retry,choices,options,
+      keypad,numberInput,numberButtons,guide,superMove,question:null,phase:null};
   });
   screen.append(el('header',{class:'bar battle-bar'},pauseButton,
-    el('div',null,el('strong',null,match.list.name),el('span',{class:'muted'},' · ' + modeLabels[rules.mode])),
+    el('div',null,el('strong',null,arenas[match.arena].name),el('span',{class:'muted'},
+      ' · ' + match.topic + ' · ' + (match.arena === 'word' ? modeLabels[rules.mode] :
+        usesNumbers(match.arena) ? mathFormats[rules.mathFormat] : '四选一'))),
     toolbar()),el('div',{class:'fight-grid'},sides.map(side => side.panel)),notice,overlay);
   function render(now) {
     for (const [i,ui] of sides.entries()) {
       const player = engine.players[i], q = player.question;
-      const disabled = engine.status !== 'fighting' || player.phase !== 'answering' || (i === 1 && !!match.bot);
+      const computer = i === 1 && !!match.bot;
+      const numeric = q?.mode === 'number';
+      const disabled = engine.status !== 'fighting' || player.phase !== 'answering' || computer;
       ui.hp.style.width = (100 * player.hp / maxHp) + '%';
       ui.hp.classList.toggle('low',player.hp < maxHp / 4);
       ui.hp.parentElement.setAttribute('aria-valuenow',player.hp);
@@ -494,24 +557,40 @@ function battle(screen) {
         ui.question = q;
         ui.prompt.textContent = q.prompt;
         ui.prompt.classList.toggle('picture',q.mode === 'pic2en');
-        ui.retry.textContent = q.retry ? '错词再挑战' : '';
+        const isMath = q.word.kind === 'math';
+        const isSubject = q.word.kind === 'subject';
+        ui.prompt.classList.toggle('math-prompt',isMath);
+        ui.prompt.classList.toggle('subject-prompt',isSubject);
+        ui.retry.textContent = q.retry ? (isMath || isSubject ? '错题再挑战' : '错词再挑战') :
+          isSubject ? (match.arena === 'grade2' ? subjectNames[q.word.subject] + ' · ' : '') + q.word.topic :
+          match.arena === 'grade2' ? (isMath ? (q.word.operation === '×' ? '乘法口诀' : '加减法') : '英语') : '';
+        ui.choices.hidden = numeric;
+        ui.keypad.hidden = !numeric;
+        ui.numberInput.value = '';
+        if (!computer) {
+          ui.guide.textContent = numeric ? (i === 0 ? '数字键 + Enter · W 必杀' : '小键盘 + Enter，或点输入框 · P 必杀') :
+            (i === 0 ? 'A S D F · W 必杀' : 'J K L ; · P 必杀');
+        }
         for (const [j,option] of ui.options.entries()) {
           option.textContent = q.options[j];
-          option.className = q.mode === 'en2pic' ? 'picture' : '';
+          option.className = q.mode === 'en2pic' ? 'picture' : isSubject ? 'subject-option' : '';
         }
-        if (rules.speakInBattle && (i === 0 || !match.bot)) speak(q.word.en,true);
+        if (q.word.en && rules.speakInBattle && (i === 0 || !match.bot)) speak(q.word.en,true);
       }
       if (ui.phase !== player.phase || q !== ui.drawnQuestion) {
         ui.phase = player.phase;
         ui.drawnQuestion = q;
         ui.feedback.textContent = player.feedback ? player.feedback.correct ? '答对！' :
-          player.feedback.choice === null ? '时间到' : '答错了' : '';
+          (player.feedback.choice === null ? '时间到' : '答错了') + (numeric ? ' · 答案：' + q.answer : '') : '';
+        if (numeric && computer && player.feedback?.choice != null) ui.numberInput.value = player.feedback.choice;
         for (const [j,option] of ui.options.entries()) {
-          option.classList.toggle('correct',!!player.feedback && j === q?.answer);
-          option.classList.toggle('incorrect',!!player.feedback && j === player.feedback.choice && !player.feedback.correct);
+          option.classList.toggle('correct',!numeric && !!player.feedback && j === q?.answer);
+          option.classList.toggle('incorrect',!numeric && !!player.feedback && j === player.feedback.choice && !player.feedback.correct);
         }
       }
-      for (const option of ui.options) option.disabled = disabled;
+      for (const option of ui.options) option.disabled = numeric || disabled;
+      for (const key of ui.numberButtons) key.disabled = !numeric || disabled;
+      ui.numberInput.disabled = !numeric || disabled;
     }
   }
   function playEvent(event) {
@@ -563,11 +642,19 @@ function battle(screen) {
     if (engine.status !== 'ko') frame = requestAnimationFrame(tick);
   }
   const keydown = event => {
-    if (event.repeat || /^(INPUT|TEXTAREA|BUTTON|SELECT)$/.test(event.target.tagName) && event.key === ' ') return;
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
+        /^(INPUT|TEXTAREA|BUTTON|SELECT)$/.test(event.target.tagName) && event.key === ' ') return;
     const key = event.key.toLowerCase();
     if (key === ' ' || key === 'escape') {
       event.preventDefault();
       pause();
+      return;
+    }
+    if (/^\d$/.test(key) || ['Enter','Backspace','Delete'].includes(event.key)) {
+      const pad = event.target.closest?.('.numeric-pad');
+      if (event.key === 'Enter' && !pad && /^(BUTTON|SELECT)$/.test(event.target.tagName)) return;
+      const side = !match.bot && event.code?.startsWith('Numpad') ? 1 : Number(pad?.dataset.side || 0);
+      if (enterNumber(side,event.key)) event.preventDefault();
       return;
     }
     const left = ['a','s','d','f'].indexOf(key), right = ['j','k','l',';'].indexOf(key);
@@ -588,7 +675,7 @@ function battle(screen) {
   };
 }
 function result(screen) {
-  if (!completed) {
+  if (completed?.match.arena !== arena) {
     screen.append(header('对战结果'),el('div',{class:'panel'},'暂无对战结果。',button('回主页',() => go('home'))));
     return;
   }
@@ -600,18 +687,17 @@ function result(screen) {
     ['最高连击',player.best],['总伤害',player.damage],['剩余生命',player.hp],
   ];
   const review = player => {
-    const recovered = new Set(player.recovered.map(w => w.en.toLowerCase()));
+    const recovered = new Set(player.recovered.map(questionKey));
     return el('div',{class:'word-preview'},player.missed.length ? player.missed.map(word =>
-      el('div',{class:'word-row'},el('strong',null,word.en),el('span',null,word.zh + (recovered.has(word.en.toLowerCase()) ? ' · 已答对' : '')),
-        button('🔊',() => speak(word.en),{'aria-label':'朗读 ' + word.en}))) : '全对，太强了！');
+      reviewRow(word,recovered.has(questionKey(word)) ? ' · 已答对' : '')) : '全对，太强了！');
   };
   const cards = summary.players.map((player,i) => el('section',{class:'panel stats'},
     heroArt(match.heroes[i]),el('h2',null,match.names[i]),el('dl',null,stats(player).map(([label,val]) =>
-      el('div',null,el('dt',null,label),el('dd',null,val)))),el('h3',null,'这局错的词'),review(player)));
-  screen.append(header('对战结果'),el('div',{class:'result-title'},el('p',{class:'eyebrow'},'BATTLE RESULT'),el('h2',null,title),
+      el('div',null,el('dt',null,label),el('dd',null,val)))),el('h3',null,arena === 'word' ? '这局错的词' : '这局的错题'),review(player)));
+  screen.append(header(arenas[arena].name + ' · 对战结果'),el('div',{class:'result-title'},el('p',{class:'eyebrow'},'BATTLE RESULT'),el('h2',null,title),
     campaign ? el('p',{class:'stars'},'★'.repeat(stars) + '☆'.repeat(3 - stars)) : null,
     el('p',{class:'muted'},'用时 ' + Math.floor(summary.elapsed / 60000) + ' 分 ' + Math.floor(summary.elapsed / 1000 % 60) + ' 秒'),
-    match.kind === 'bot' ? el('p',null,match.bot.name + ' · ' + (getRecords()[match.bot.id]?.wins || 0) + ' 胜 ' + (getRecords()[match.bot.id]?.losses || 0) + ' 负') : null),
+    match.kind === 'bot' ? el('p',null,match.bot.name + ' · ' + (getRecords(arena)[match.bot.id]?.wins || 0) + ' 胜 ' + (getRecords(arena)[match.bot.id]?.losses || 0) + ' 负') : null),
     el('div',{class:'result-grid'},cards),el('div',{class:'actions center'},
       button(won ? '再来一次' : '重试',() => {activeMatch = match; go('battle');},{class:'primary'}),
       campaign && won && match.level < levelCount ? button('下一关',() => {

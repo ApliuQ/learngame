@@ -1,6 +1,6 @@
 import {defaultConfig, pictogram} from './data.js';
+import {mixedGroups, numericQuestion, questionGroup, questionKey as key, subjectQuestion} from './practice.js';
 
-const key = word => word.en.trim().toLowerCase();
 const choose = (items, rng) => items[Math.floor(rng() * items.length)];
 function shuffle(items, rng) {
   const result = [...items];
@@ -22,9 +22,17 @@ class Deck {
   turn = 0;
   constructor(words, config, rng) {
     this.words = distinct(words, key);
+    this.vocabulary = this.words.filter(item => questionGroup(item) === 'word');
     this.config = config;
     this.rng = rng;
-    this.pictures = this.words.filter(pictogram);
+    this.pictures = this.vocabulary.filter(pictogram);
+  }
+  refill() {
+    if (this.config.arena !== 'grade2') return shuffle(this.words, this.rng);
+    const groups = mixedGroups.map(type => shuffle(
+      this.words.filter(item => questionGroup(item) === type),this.rng));
+    return Array.from({length:Math.min(...groups.map(group => group.length))},
+      (_,i) => groups.map(group => group[i])).flat();
   }
   report(word, correct) {
     if (!this.config.retryWrong) return;
@@ -45,20 +53,23 @@ class Deck {
       this.retryCount.set(key(word), (this.retryCount.get(key(word)) || 0) + 1);
     } else {
       const available = item => allowed(item) && !this.retries.has(key(item));
-      if (!this.queue.length || !this.queue.some(available)) this.queue = shuffle(this.words, this.rng);
+      if (!this.queue.length || !this.queue.some(available)) this.queue = this.refill();
       let i = this.queue.findIndex(available);
       if (i < 0) i = this.queue.findIndex(allowed);
       word = this.queue.splice(Math.max(i, 0), 1)[0];
     }
     this.last = key(word);
+    if (word.kind === 'math') return {word,retry:!!due,...numericQuestion(word,this.config.mathFormat,this.rng)};
+    if (word.kind === 'subject') return {word,retry:!!due,...subjectQuestion(word,this.rng)};
     let mode = this.config.mode;
+    if (this.config.arena === 'grade2') mode = 'mixed';
     if (mode === 'mixed') mode = this.rng() < .5 ? 'en2zh' : 'zh2en';
     if (mode === 'picture') {
       mode = new Set(this.pictures.map(pictogram)).size >= 4 && pictogram(word)
         ? (this.rng() < .5 ? 'en2pic' : 'pic2en') : 'en2zh';
     }
     const label = mode === 'en2pic' ? pictogram : mode === 'en2zh' ? w => w.zh.trim() : key;
-    const bank = mode === 'en2pic' ? this.pictures : this.words;
+    const bank = mode === 'en2pic' ? this.pictures : this.vocabulary;
     const wrong = distinct(shuffle(bank.filter(w => label(w) !== label(word)), this.rng), label);
     const choices = shuffle([word, ...wrong.slice(0, 3)], this.rng);
     return {
@@ -75,7 +86,11 @@ export class Battle {
   winner = null;
   elapsed = 0;
   constructor(words, config = {}, bot = null, rng = Math.random) {
-    if (!canPlay(words)) throw new Error('至少要 4 个不同的英文和中文词条才能开始对战');
+    const valid = !config.arena || config.arena === 'word' ? canPlay(words) : Array.isArray(words) &&
+      new Set(words.map(key)).size >= 4 && (config.arena === 'grade2'
+        ? mixedGroups.every(group => words.some(item => questionGroup(item) === group))
+        : words.every(item => questionGroup(item) === (config.arena === 'math' ? 'arithmetic' : config.arena)));
+    if (!valid) throw new Error('题库不足，无法开始对战');
     this.config = {...defaultConfig,...config};
     this.bot = bot;
     this.rng = rng;
@@ -106,14 +121,15 @@ export class Battle {
       const min = limit ? Math.min(minMs, limit - 100) : minMs;
       const max = limit ? Math.min(maxMs, limit - 100) : maxMs;
       this.botAnswerAt = now + min + this.rng() * (max - min);
-      const answer = player.question.answer;
-      this.botAnswer = this.rng() < accuracy ? answer : choose([0,1,2,3].filter(i => i !== answer),this.rng);
+      const {answer,mode,options} = player.question;
+      const guesses = mode === 'number' ? options : options.map((_,i) => i);
+      this.botAnswer = this.rng() < accuracy ? answer : choose(guesses.filter(i => i !== answer),this.rng);
     }
   }
   answer(side, choice, now) {
-    if (this.status !== 'fighting' || !this.players[side] || !Number.isInteger(choice) || choice < 0 || choice > 3) return;
+    if (this.status !== 'fighting' || !this.players[side] || !Number.isInteger(choice) || choice < 0) return;
     const player = this.players[side];
-    if (player.phase !== 'answering') return;
+    if (player.phase !== 'answering' || choice >= (player.question.mode === 'number' ? 1000 : player.question.options.length)) return;
     if (this.config.timePerQuestion && now >= player.started + this.config.timePerQuestion * 1000) {
       return this.resolve(side, null, now);
     }
