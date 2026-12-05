@@ -1,6 +1,7 @@
 const effects = {
   tap:[440], correct:[523,659,784], wrong:[220,165], timeout:[305,196],
   super:[110,220,440,880], shield:[700,490], victory:[523,659,784,1047], count:[340], start:[440,660],
+  rhythmBeat:[330], rhythmAccent:[520],
 };
 let context, music, step = 0, muted = false, volume = 1, voiceRequest = 0;
 function tone(frequency,start,length,amplitude,type = 'triangle') {

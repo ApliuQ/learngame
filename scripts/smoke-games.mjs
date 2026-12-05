@@ -4,6 +4,8 @@ import {resolve} from 'node:path';
 import {difficulties} from '../src/data.js';
 import {games} from '../src/games.js';
 import {tangramLevels} from '../src/learning/tangram-levels.js';
+import {rhythmLevels} from '../src/learning/rhythm-charts.js';
+import {schedule} from '../src/learning/rhythm-timing.js';
 
 const origin = process.env.SITE_URL ?? 'http://localhost:5173';
 const chrome = process.env.CHROME_URL ?? 'http://localhost:9335';
@@ -25,6 +27,7 @@ const spellingOnly = only === 'spelling';
 const elementsOnly = only === 'elements';
 const typingOnly = only === 'typing';
 const tangramOnly = only === 'tangram';
+const rhythmOnly = only === 'rhythm';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
@@ -32,7 +35,7 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -1295,6 +1298,107 @@ async function checkTangram(name,cdp) {
   }
 }
 
+async function checkRhythm(name,cdp,browser,browserContextId,targetId) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const start = '[data-rhythm-start]', next = '[data-rhythm-next]';
+  const status = () => document.querySelector('.rhythm-panel .learning-session-body [role="status"]')?.textContent;
+  const started = async () => {
+    await evaluate(selector => {
+      document.querySelector(selector).addEventListener('click',() => {window.rhythmPressed = performance.now();},{capture:true,once:true});
+    },start);
+    await use(start,method);
+    await wait(() => document.querySelector('[data-rhythm-tap]'));
+  };
+  const tapEach = async (notes,countIn,capture) => {
+    const point = method === 'touch' ? await evaluate(() => {
+      const button = document.querySelector('[data-rhythm-tap]');
+      button.scrollIntoView({block:'center'});
+      const {x,y,width,height} = button.getBoundingClientRect();
+      return {x:x + width / 2,y:y + height / 2};
+    }) : null;
+    for (const [i,at] of notes.entries()) {
+      for (;;) {
+        const remaining = await evaluate(ms => window.rhythmPressed + ms - performance.now(),countIn + at);
+        if (remaining <= 8) break;
+        await delay(Math.min(remaining - 4,250));
+      }
+      if (method === 'touch') {
+        await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+        await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      } else {
+        await send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+        await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+      }
+      if (capture && i === 0) {
+        const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+        await writeFile(resolve(output,'rhythm-' + name + '.png'),Buffer.from(data,'base64'));
+      }
+    }
+  };
+  await send('Page.navigate',{url:origin + '/?rhythm#learning?play=rhythm'});
+  await wait(selector => document.querySelector(selector),start);
+  assert.equal(await evaluate(() => document.querySelector('.rhythm-panel .learning-session-body').textContent.includes('null')),false);
+  await started();
+  const [width,height,mobile] = viewports[name];
+  await send('Emulation.setDeviceMetricsOverride',{width:Math.min(width,360),height,deviceScaleFactor:1,mobile});
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+  await use('[data-session-pause]',method);
+  assert.equal(await evaluate(() => document.querySelector('.learning-session-body').hidden),true);
+  await use('[data-session-resume]',method);
+  assert.equal(await evaluate(() => document.activeElement.matches('[data-rhythm-tap]')),true);
+  if (name === 'desktop') {
+    const {targetId:other} = await browser.send('Target.createTarget',{url:'about:blank',browserContextId});
+    try {
+      await browser.send('Target.activateTarget',{targetId:other});
+      await wait(() => document.hidden && document.querySelector('[data-rhythm-start]')?.textContent === '继续这条路线');
+      await browser.send('Target.activateTarget',{targetId});
+      await wait(() => !document.hidden);
+      assert.match(await evaluate(status),/切换页面时已暂停/);
+      await use(start,method);
+      assert.equal(await evaluate(() => document.activeElement.matches('[data-rhythm-tap]')),true);
+    } finally {await browser.send('Target.closeTarget',{targetId:other});}
+  }
+  await use('[data-session-restart]',method);
+  await use('[data-session-confirm]',method);
+  assert.equal(await evaluate(() => document.activeElement.matches('[data-rhythm-start]')),true);
+  await started();
+  if (name === 'desktop') {
+    await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    await wait(() => document.querySelector('.rhythm-ticker')?.textContent === '第 1 小节 · 第 1 拍');
+    const space = {key:' ',code:'Space',windowsVirtualKeyCode:32};
+    await send('Input.dispatchKeyEvent',{type:'keyDown',...space});
+    await send('Input.dispatchKeyEvent',{type:'keyDown',autoRepeat:true,...space});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',...space});
+    assert.ok(await evaluate(() => [...document.querySelectorAll('.rhythm-token')].every(node => node.hidden)));
+    await send('Emulation.setEmulatedMedia',{features:[]});
+  } else await delay(3800);
+  await wait(() => document.querySelector('.rhythm-counts'));
+  assert.match(await evaluate(status),/未通过/);
+  if (name === 'desktop') assert.match(await evaluate(() => document.querySelector('.rhythm-counts').textContent),/漏投 7 · 多投 0$/);
+  await use(next,method);
+  assert.match(await evaluate(() => document.querySelector('[data-rhythm-title]').textContent),/路线 1 \/ 3/);
+  for (const [id,{charts}] of Object.entries(rhythmLevels)) {
+    if (id !== 'easy') await level(id);
+    for (const [index,chart] of charts.entries()) {
+      const {countIn,notes} = schedule(chart);
+      await started();
+      await tapEach(notes,countIn,id === 'hard' && index === 0);
+      await wait(() => document.querySelector('.rhythm-counts'));
+      assert.match(await evaluate(status),/路线通过/);
+      await use(next,method);
+    }
+    assert.match(await evaluate(status),new RegExp('通过 3 条路线.*重试 ' + Number(id === 'easy') + ' 次'));
+    await checkPracticeReturn(cdp,use,method,'rhythm');
+  }
+  await evaluate(() => {window.beforeRhythmReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeRhythmReload && document.querySelector('.rhythm-panel .game-best')?.textContent),/损失 \d+ 分/);
+  console.log(name + ' · rhythm：三档九条邮路通关、有效投递、失败重试、暂停、重开和存档正常');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -1920,6 +2024,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'tangram';
       await checkTangram(name,cdp);
     }
+    if (!only || rhythmOnly) {
+      mode = 'rhythm';
+      await checkRhythm(name,cdp,browser,browserContextId,targetId);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -1956,6 +2064,7 @@ try {
   if (!only || elementsOnly) console.log('Chrome：元素档案柜覆盖 ' + selected.length + ' 种尺寸');
   if (!only || typingOnly) console.log('Chrome：键盘抄录站覆盖 ' + selected.length + ' 种尺寸');
   if (!only || tangramOnly) console.log('Chrome：七巧板图坊覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || rhythmOnly) console.log('Chrome：节拍邮差覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }
