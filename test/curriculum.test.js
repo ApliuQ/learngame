@@ -240,6 +240,19 @@ test('六年级音乐有至少百题，覆盖听赏、配乐与演出',async () 
     '用清楚的预备拍提示开始');
 });
 
+test('六年级美术和体育与健康各有至少百题，覆盖教材主题',async () => {
+  const samples = [
+    ['art','影片筹拍','选能解决所述筹备问题的工具或办法：想在拍摄前画出每个镜头的大致构图','画分镜稿'],
+    ['pe','公平竞争','选能维护公平的比赛做法：自己最后碰到球，裁判却误以为是对方触球出界','向裁判如实说明自己碰到了球'],
+  ];
+  for (const [subject,topic,prompt,answer] of samples) {
+    const {items,units} = await loadCurriculum(6,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('七年级的补编题库各有至少百题，覆盖本年级核心主题',async () => {
   const samples = [
     ['history','秦汉统一国家','秦朝用于统一全国书写的规范字形','小篆'],
