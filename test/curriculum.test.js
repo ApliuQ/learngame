@@ -434,6 +434,15 @@ test('高一历史有至少百题，涵盖中外历史纲要两册',async () => 
     '选与材料对应的思想主张：孟德斯鸠主张不同权力应相互制约')?.answer,'权力分立');
 });
 
+test('高一地理有至少百题，涵盖自然地理和人文地理',async () => {
+  const {items,units} = await loadCurriculum(10,'geography');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('城镇化'));
+  assert.equal(items.find(item => item.topic === '水循环' && item.prompt ===
+    '选与水移动过程对应的环节：盛行风把海洋上空的水汽带向内陆')?.answer,'水汽输送');
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
