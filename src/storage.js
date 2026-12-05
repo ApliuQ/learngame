@@ -30,6 +30,14 @@ function write(name, value) {
     globalThis.localStorage?.setItem(key,text);
   } catch {}
 }
+export function getArenaSession(name) {
+  try {return JSON.parse(sessionStorage.getItem(prefix + 'session.' + name));}
+  catch {return null;}
+}
+export function putArenaSession(name,value) {
+  try {sessionStorage.setItem(prefix + 'session.' + name,JSON.stringify(value));}
+  catch {}
+}
 export function getSettings() {
   const s = read('settings', {});
   const c = s.config || {};
@@ -166,6 +174,7 @@ export function unlockHero(id) {
   return true;
 }
 export function recordRewards(battle,summary,stars) {
+  if (battle.kind === 'warmup') return {coins:0,stars:0,earned:[],dailyWon:false};
   const previous = getProfile(), profile = {...previous,played:{...previous.played}}, player = summary.players[0];
   const won = summary.winner === 0;
   const date = dayKey();
@@ -183,12 +192,13 @@ export function recordRewards(battle,summary,stars) {
   const earned = badges.filter(([, ,test]) => test(profile) && !test(previous)).map(([,name]) => name);
   write('profile',profile);
   const {saveKey,game} = battle;
-  const supplied = battle.kind !== 'warmup' && player.correct >= 3 && fundAtlas('arena.' + game,date);
+  const supplied = player.correct >= 3 && fundAtlas('arena.' + game,date);
   const best = getBestScores(saveKey), score = game === 'arena' ? player.correct : player.progress;
   if (best[game] === undefined || score > best[game]) write(arenaKey('best',saveKey),{...best,[game]:score});
   return {coins,stars,earned,dailyWon,...(supplied ? {supplied} : {})};
 }
 export function recordSolo(battle, summary, stars) {
+  if (battle.kind === 'warmup') return;
   const arena = battle.saveKey ?? battle.arena;
   const book = new Map(getWrongBook(arena).map(w => [questionKey(w),w]));
   const players = battle.kind === 'human' ? summary.players : summary.players.slice(0,1);

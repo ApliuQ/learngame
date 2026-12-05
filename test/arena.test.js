@@ -194,3 +194,15 @@ test('最佳成绩分题库和玩法，金币、星星、每日奖励和英雄�
   assert.equal(settings.vibration,false);
   assert.deepEqual([settings.config.questionLimit,settings.config.timePerQuestion,settings.config.roundSeconds],[5,8,20]);
 });
+
+test('热身结算不会写入正式成绩、错题、档案或战绩',() => {
+  const before = getProfile();
+  const battle = {kind:'warmup',saveKey:'2.math',game:'blitz',bot:difficulties[0]};
+  const summary = {winner:0,players:[{correct:4,best:4,progress:4,missed:[words[0]]}]};
+  assert.deepEqual(recordRewards(battle,summary,3),{coins:0,stars:0,earned:[],dailyWon:false});
+  recordSolo(battle,summary,3);
+  assert.deepEqual(getProfile(),before);
+  assert.equal(getBestScores('2.math').blitz,undefined);
+  assert.deepEqual(getWrongBook('2.math'),[]);
+  assert.deepEqual(getRecords('2.math'),{});
+});
