@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {builtins,difficulties,heroes,pictogram} from '../src/data.js';
-import {Battle,campaignChapters,canPlay,earnedStars,levelProfile} from '../src/engine.js';
+import {Battle,ClassroomRound,campaignChapters,canPlay,earnedStars,levelProfile} from '../src/engine.js';
 import {dayKey,deleteList,exportLists,getBestScores,getProfile,getProgress,getRecords,getSettings,getWrongBook,importLists,parseWords,
   putSettings,recordRewards,recordSolo,saveList,unlockHero,userLists} from '../src/storage.js';
 import {explainQuestion} from '../src/practice.js';
@@ -154,6 +154,24 @@ test('五章地图汇总各章星级和通关数，最后一关也是首领关',
     [[1,10],[11,20],[21,30],[31,40],[41,50]]);
   assert.ok(levelProfile(50).minMs < levelProfile(49).minMs);
   assert.ok(levelProfile(50).accuracy > levelProfile(49).accuracy);
+});
+
+test('课堂轮流作答，反馈期间不能重复得分，题量限制不导致重题',() => {
+  const items = Array.from({length:5},(_,i) => ({kind:'math',terms:[i,2],operation:'+',result:i+2,limit:20,expression:i + ' + 2'}));
+  const round = new ClassroomRound(items,4,8,() => .5);
+  const prompts = new Set();
+  for (let i = 0; i < 5; i++) {
+    prompts.add(round.question.prompt);
+    round.advance();
+    assert.equal(round.team,i % 4);
+    const answer = round.question.answer;
+    assert.equal(round.answer(i === 0 ? (answer + 1) % 4 : answer).correct,i > 0);
+    assert.equal(round.answer(answer),undefined);
+    round.advance();
+  }
+  assert.equal(prompts.size,5);
+  assert.equal(round.done,true);
+  assert.deepEqual(round.scores,[1,1,1,1]);
 });
 
 test('最佳成绩分题库和玩法，金币、星星、每日奖励和英雄存入档案',() => {

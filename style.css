@@ -182,6 +182,19 @@ dialog::backdrop { background:#070923b8; }
 .chapter-status { color:var(--muted); margin-block:.7rem 0; }
 .level-current { border:2px solid var(--gold); }
 .level-next { color:var(--gold); }
+.classroom-content { display:grid; justify-items:start; gap:1rem; font-size:clamp(1.1rem,2.6vw,2rem); }
+.classroom-content h2,.classroom-content p { margin:0; }
+.classroom-settings,.classroom-scores { display:flex; flex-wrap:wrap; align-items:end; gap:.8rem; width:100%; }
+.classroom-settings select { width:100%; max-width:100%; }
+.classroom-settings .field { flex:1 1 12rem; min-width:0; }
+.classroom-scores { list-style:none; margin:0; padding:0; }
+.classroom-scores li { flex:1 1 auto; padding:.35em .65em; border:1px solid var(--edge); border-radius:.6rem; }
+.classroom-scores .active-team { color:#fff2a0; border:2px solid var(--gold); font-weight:800; }
+.classroom-prompt { font-size:clamp(1.6rem,4vw,3.75rem); line-height:1.2; overflow-wrap:anywhere; }
+.classroom-options { width:100%; }
+.classroom-options button { font-size:clamp(1.1rem,2.7vw,2.3rem); }
+.classroom-options span { color:var(--muted); }
+.classroom-feedback small { display:block; color:var(--ink); }
 .level { display:grid; justify-items:center; min-height:clamp(5.5rem,13vh,10rem); align-content:center; gap:.33rem; }
 .level strong { font-size:clamp(1rem,2vw,1.45rem); }
 .level .pill { justify-self:center; }

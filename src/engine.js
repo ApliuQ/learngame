@@ -81,6 +81,31 @@ class Deck {
   }
 }
 
+export class ClassroomRound {
+  constructor(items,teams,limit,rng = Math.random) {
+    this.scores = Array(teams).fill(0);
+    this.limit = Math.min(limit,items.length);
+    this.deck = new Deck(items,{mathFormat:'choice'},rng);
+    this.turn = 0;
+    this.question = this.deck.next();
+    this.feedback = null;
+  }
+  get team() { return this.turn % this.scores.length; }
+  get done() { return this.turn >= this.limit; }
+  answer(choice) {
+    if (this.done || this.feedback || !Number.isInteger(choice) || !(choice in this.question.options)) return;
+    const correct = choice === this.question.answer;
+    if (correct) this.scores[this.team]++;
+    return this.feedback = {choice,correct};
+  }
+  advance() {
+    if (this.done || !this.feedback) return;
+    this.turn++;
+    this.feedback = null;
+    if (!this.done) this.question = this.deck.next();
+  }
+}
+
 export class Battle {
   status = 'ready';
   winner = null;

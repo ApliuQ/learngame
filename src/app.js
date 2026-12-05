@@ -1,5 +1,5 @@
 import {academies, difficulties, grades, heroes, modeLabels, pictogram, rewardHeroes} from './data.js';
-import {Battle, campaignChapters, canPlay, chapterSize, earnedStars, levelCount, levelProfile} from './engine.js';
+import {Battle, ClassroomRound, campaignChapters, canPlay, chapterSize, earnedStars, levelCount, levelProfile} from './engine.js';
 import {allLists, badges, dayKey, deleteList, exportLists, getBestScores, getProfile, getProgress, getRecords, getSettings, getWrongBook,
   importLists, parseWords, putSettings, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
@@ -12,7 +12,7 @@ const app = document.getElementById('app');
 let settings = getSettings(), dispose = () => {}, route = '', draftDirty = false, arena = 'word', game = 'arena';
 let grade = null, subject = null, stage = 0, pack = null, revision = 0;
 let setupStep = 0, campaignPage = -1, botHero = null, activeMatch = null, completed = null;
-const screens = {home,setup,lists,levels,battle,result};
+const screens = {home,setup,lists,levels,battle,result,classroom};
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];
 const filtered = filter => allLists().filter(list => filter === '全部' || (filter === '我的' ? !list.builtin : list.grade === filter));
@@ -233,6 +233,7 @@ function home(screen) {
         button('双人对战',() => start('human'),{class:'primary'}),
         button('挑战电脑',() => start('bot')),
         button('单人闯关',() => {campaignPage = -1; go('levels');}),
+        grade ? button('课堂模式',() => go('classroom')) : null,
         button(bookTitle + ' ' + book.length,() => wrongBook(book,bookTitle)),
         button('每日挑战 · ' + (profile.daily === date ? '已完成' : games[dailyGame].name),() => {
           game = dailyGame;
@@ -278,6 +279,76 @@ function home(screen) {
       if (token === revision) selection.replaceChildren('无法加载该年级题库。',button('重试',paint));
     });
   }
+}
+function classroom(screen) {
+  screen.append(header(arenaName() + ' · 课堂模式'));
+  const area = el('section',{class:'panel classroom-content'},'正在加载题库…');
+  screen.append(area);
+  if (!grade || !subject) {
+    area.textContent = '请先在首页选择教材年级和学科。';
+    return;
+  }
+  const token = revision;
+  loadCurriculum(grade,subject).then(bank => {
+    if (token !== revision) return;
+    let teams = 2, count = 12, unit = '', round;
+    const teamName = i => ['一','二','三','四'][i] + '队';
+    const eligible = () => unit ? bank.items.filter(item => item.topic === unit) : bank.items;
+    const start = () => {
+      round = new ClassroomRound(eligible(),teams,count);
+      drawRound();
+    };
+    function setup() {
+      round = null;
+      const available = el('p',{class:'muted',role:'status'});
+      const update = () => {available.textContent = '本局实际使用 ' + Math.min(count,eligible().length) + ' 题（不重复）。';};
+      area.replaceChildren(el('h2',null,'教师设置'),
+        el('p',null,'按队轮流作答；答对得 1 分。可用触控或按 A、S、D、F 选答案。'),
+        el('div',{class:'classroom-settings'},
+          picker('分组',[[2,'2 队'],[3,'3 队'],[4,'4 队']],teams,value => {teams = Number(value);}),
+          picker('单元',[['','全部单元'],...bank.units.map(topic => [topic,topic])],unit,value => {unit = value; update();}),
+          picker('题量',[[4,'4 题'],[8,'8 题'],[12,'12 题'],[20,'20 题'],[30,'30 题']],count,value => {count = Number(value); update();})),
+        available,button('开始课堂答题',start,{class:'primary'}));
+      update();
+    }
+    function drawRound() {
+      const {scores,question,feedback,team,turn,limit,done} = round;
+      const active = el('h2',{tabindex:'-1'},done ? '课堂成绩' : teamName(team) + ' 作答 · 第 ' + (turn + 1) + ' / ' + limit + ' 题');
+      const scoresNode = el('ol',{class:'classroom-scores','aria-label':'各队得分'},scores.map((score,i) =>
+        el('li',{class:!done && i === team ? 'active-team' : null},teamName(i) + '：' + score + ' 分')));
+      if (done) {
+        const best = Math.max(...scores);
+        const winners = scores.flatMap((score,i) => score === best ? [teamName(i)] : []);
+        area.replaceChildren(active,scoresNode,el('p',null,winners.join('、') + (winners.length === 1 ? '获胜' : '并列')),
+          button('再来一局',start,{class:'primary'}),button('更改课堂设置',setup));
+        active.focus();
+        return;
+      }
+      const answers = question.options.map((option,i) => button(
+        [el('span',{'aria-hidden':'true'},'ASDF'[i] + ' · '),option],
+        () => answer(i),{disabled:!!feedback,class:feedback && i === question.answer ? 'correct' :
+          feedback?.choice === i ? 'incorrect' : null}));
+      const next = feedback ? button(turn + 1 === limit ? '查看成绩' : '下一队',() => {round.advance(); drawRound();},{class:'primary'}) : null;
+      area.replaceChildren(active,scoresNode,el('p',{class:'classroom-prompt'},question.prompt),
+        el('div',{class:'options classroom-options'},answers));
+      if (feedback) area.append(el('p',{class:'classroom-feedback',role:'status'},
+        feedback.correct ? '答对！' : '正确答案：' + question.options[question.answer],el('small',null,explainQuestion(question))),next);
+      (next ?? active).focus();
+    }
+    function answer(index) {
+      if (round?.answer(index)) drawRound();
+    }
+    const keydown = event => {
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('select,input,textarea')) return;
+      const index = ['a','s','d','f'].indexOf(event.key.toLowerCase());
+      if (index >= 0) answer(index);
+    };
+    window.addEventListener('keydown',keydown);
+    dispose = () => window.removeEventListener('keydown',keydown);
+    setup();
+  }).catch(() => {
+    if (token === revision) area.replaceChildren('无法加载教材题库。',button('重试',paint));
+  });
 }
 function wordListCard(list, action) {
   return button([el('strong',null,list.name),el('span',{class:'muted'},[list.grade,list.unit,list.words.length + ' 词'].filter(Boolean).join(' · ')),
