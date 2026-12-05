@@ -45,6 +45,41 @@ test('挖宝藏每次答对只挖一格，找到三颗宝石才获胜',() => {
   assert.equal(digging.summary().winner,0);
 });
 
+test('挖宝藏线索只数四邻，选中的地块不会因答错或重复选择而开启',() => {
+  const engine = game('dig');
+  const first = engine.surveyed.find(cell => engine.digClue(cell) > 0);
+  const col = first % 4, row = Math.floor(first / 4);
+  const neighbors = [row > 0 ? first - 4 : -1,row < 2 ? first + 4 : -1,
+    col > 0 ? first - 1 : -1,col < 3 ? first + 1 : -1];
+  assert.equal(engine.digClue(first),neighbors.filter(cell => engine.gems.has(cell)).length);
+  engine.selectDig(0,first);
+  play(engine,0,200,false);
+  assert.equal(engine.digTarget(0),first);
+  assert.deepEqual(engine.state[0].opened,[]);
+  play(engine,0,300);
+  assert.deepEqual(engine.state[0].opened,[first]);
+  assert.equal(engine.state[0].progress,0);
+  engine.selectDig(0,first);
+  assert.notEqual(engine.digTarget(0),first);
+  assert.deepEqual(engine.state[1].opened,[]);
+});
+
+test('叠高塔落点需有支撑，失稳不加层也不记为学科错题',() => {
+  const engine = game('stack');
+  engine.selectStack(0,1);
+  play(engine,0,200);
+  assert.deepEqual(engine.stackPreview(0),{position:1,width:1,stable:true});
+  play(engine,0,300);
+  engine.selectStack(0,0);
+  assert.equal(engine.stackPreview(0).stable,false);
+  play(engine,0,400);
+  assert.equal(engine.state[0].progress,2);
+  assert.equal(engine.state[0].stackStable,false);
+  assert.equal(engine.summary().players[0].missed.length,0);
+  play(engine,0,500);
+  assert.equal(engine.state[0].progress,3);
+});
+
 test('拔河两侧拉力可抵消，赛车先到终点获胜',() => {
   const tug = game('tug'), race = game('race');
   play(tug,1,200);
@@ -138,6 +173,26 @@ test('迷宫方向不泄露正确答案，三次猜错即告负',() => {
   assert.equal(engine.summary().winner,1);
 });
 
+test('迷宫选岔路不能绕题，地图只排除一次错项，补给恢复一次机会',() => {
+  const mapped = game('maze'), supplied = game('maze');
+  for (const engine of [mapped,supplied]) {
+    play(engine,0,200);
+    assert.deepEqual(engine.forkOptions(0),['supply','map']);
+    engine.selectFork(0,engine === mapped ? 'map' : 'supply');
+    play(engine,0,300,false);
+    assert.equal(engine.state[0].progress,1);
+    assert.equal(engine.state[0].lives,2);
+    play(engine,0,400);
+    assert.equal(engine.state[0].progress,2);
+  }
+  const {available,answer} = mapped.players[0].question;
+  assert.equal(available.length,3);
+  assert.ok(available.includes(answer));
+  play(mapped,0,500);
+  assert.equal(mapped.players[0].question.available,undefined);
+  assert.equal(supplied.state[0].lives,3);
+});
+
 test('快问快答暂停时停止计时，并按答对数决胜',() => {
   const engine = game('blitz');
   play(engine,0,200);
@@ -177,6 +232,20 @@ test('棋盘答对才掷骰，最后一步不会越过终点',() => {
   for (let i = 0; i < 3; i++) play(engine,0,400 + i);
   assert.equal(engine.summary().winner,0);
   assert.equal(engine.summary().players[0].progress,15);
+});
+
+test('棋盘答对才消耗岔路，快线和补给格效果分别生效',() => {
+  const engine = game('board');
+  play(engine,0,200);
+  engine.selectFork(0,'fast');
+  play(engine,0,300,false);
+  assert.equal(engine.state[0].progress,4);
+  assert.deepEqual(engine.forkOptions(0),['steady','fast']);
+  play(engine,0,400);
+  assert.equal(engine.state[0].roll,6);
+  assert.equal(engine.state[0].boardBonus,1);
+  assert.equal(engine.state[0].progress,11);
+  assert.deepEqual(engine.forkOptions(0),[]);
 });
 
 test('气球爆破连续答对三次得双倍分，错答后重新累计，在局时结束时结算',() => {

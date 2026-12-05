@@ -3,17 +3,17 @@ import {Battle} from './engine.js';
 export const games = {
   arena:{name:'擂台对战',icon:'⚔️',rule:'连击、护盾与必杀技'},
   jump:{name:'跳一跳',icon:'🐸',rule:'连对跳得更远，答错会掉一条命'},
-  dig:{name:'挖宝藏',icon:'💎',rule:'答对挖一格，找齐三颗宝石'},
+  dig:{name:'挖宝藏',icon:'💎',rule:'看四邻线索选地块，答对才挖；找齐三颗宝石'},
   tug:{name:'拔河',icon:'🪢',rule:'答对拉绳，夺下胜利旗'},
   mole:{name:'打地鼠',icon:'🐹',rule:'在局时内点中正确的地鼠得分（默认 45 秒）'},
   race:{name:'赛车',icon:'🏎️',rule:'答对加速，先到终点获胜'},
   shoot:{name:'飞机射击',icon:'✈️',rule:'选中正确目标开火，击落六架得胜'},
-  maze:{name:'迷宫寻路',icon:'🧭',rule:'方向每题打乱，答对才前进；答错或超时损失一次机会'},
-  stack:{name:'叠高塔',icon:'🧱',rule:'答对加一层，答错塔身摇晃，先叠满八层获胜'},
-  fish:{name:'钓鱼',icon:'🎣',rule:'钓起带正确答案的鱼，先钓满五条获胜'},
+  maze:{name:'迷宫寻路',icon:'🧭',rule:'方向每题打乱，答对才前进；岔口可选补给或地图'},
+  stack:{name:'叠高塔',icon:'🧱',rule:'选好落点再答题，方块重心落在下层内才站稳；叠满八层获胜'},
+  fish:{name:'钓鱼',icon:'🎣',rule:'鱼形不提示答案；选对才咬钩，先钓满五条获胜'},
   blitz:{name:'限时快问快答',icon:'⚡',rule:'在局时内每答对一题得一分（默认 30 秒）'},
   match:{name:'答题连连看',icon:'🧩',rule:'为高亮题目找到配对的答案，消除两组卡片获胜'},
-  board:{name:'大富翁棋盘',icon:'🎲',rule:'先答对再掷骰，按点数前进，先到终点获胜'},
+  board:{name:'大富翁棋盘',icon:'🎲',rule:'答对再掷骰；补给格多走一步，岔口可选稳路或快线'},
   balloon:{name:'气球爆破',icon:'🎈',rule:'限时点爆正确气球；连续答对三次起，每次爆破加倍得分'},
   snake:{name:'答题贪吃蛇',icon:'🐍',rule:'选择正确食物，让蛇长到七节；吃错会缩短一节'},
   runner:{name:'跑酷闯关',icon:'🏃',rule:'答对跨越障碍，连对可冲刺；撞上障碍会退后一格'},
@@ -22,10 +22,12 @@ export const games = {
 export const warmupRules = {timePerQuestion:0,questionLimit:5,roundSeconds:20,speakInBattle:false};
 
 export const mazeRoute = [[0,0],[1,0],[1,1],[2,1],[3,1],[3,2],[2,2],[2,3],[3,3]];
+export const mazeBranch = [2,0];
 export const snakeRoute = [0,1,2,3,7,11,15,14,13,12,8,4];
 export const boardRoute = [[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[4,2],[4,3],[4,4],
   [3,4],[2,4],[1,4],[0,4],[0,3],[0,2],[0,1]];
 const mazeDirections = ['↑ 上','→ 右','↓ 下','← 左'];
+export const boardEffect = step => step === 5 || step === 10 ? 1 : 0;
 
 const shuffle = (n,rng) => {
   const cells = Array.from({length:n},(_,i) => i);
@@ -51,6 +53,12 @@ export class SideGame extends Battle {
     if (mode === 'runner') for (const state of this.state) state.checkpoint = 0;
     if (mode === 'defense') for (const state of this.state) Object.assign(state,{towers:0,clears:0});
     this.gems = gems;
+    if (mode === 'dig') {
+      const ground = this.state[0].order.filter(cell => !gems.has(cell));
+      const positive = ground.find(cell => this.digClue(cell) > 0);
+      this.surveyed = [positive,ground.find(cell => this.digClue(cell) === 0) ?? ground.find(cell => cell !== positive)];
+    }
+    if (mode === 'stack') for (const state of this.state) state.blocks = [];
     this.pull = 0;
   }
   remaining(now) {
@@ -71,7 +79,13 @@ export class SideGame extends Battle {
   }
   nextQuestion(side) {
     if (this.mode === 'maze') {
-      return {...super.nextQuestion(side),directions:shuffle(mazeDirections.length,this.rng).map(i => mazeDirections[i])};
+      const question = super.nextQuestion(side);
+      const directions = shuffle(mazeDirections.length,this.rng).map(i => mazeDirections[i]);
+      if (this.state[side].progress === 2 && this.state[side].mazeRoute === 'map') {
+        const wrong = directions.findIndex((_,i) => i !== question.answer);
+        return {...question,directions,available:directions.flatMap((_,i) => i === wrong ? [] : [i])};
+      }
+      return {...question,directions};
     }
     if (this.mode !== 'match') return super.nextQuestion(side);
     const state = this.state[side];
@@ -99,13 +113,58 @@ export class SideGame extends Battle {
     const stride = this.mode === 'jump' ? Math.min(3,combo + 1) : 10 + 2 * Math.min(combo,5);
     return Math.min(this.target - progress,stride);
   }
+  digClue(index) {
+    const col = index % 4, row = Math.floor(index / 4);
+    return [...this.gems].filter(cell => Math.abs(cell % 4 - col) + Math.abs(Math.floor(cell / 4) - row) === 1).length;
+  }
+  digTarget(side) {
+    const {opened,order,digChoice} = this.state[side];
+    return digChoice ?? order.find(cell => !opened.includes(cell));
+  }
+  selectDig(side,cell) {
+    if (this.mode !== 'dig' || this.status !== 'fighting' || this.players[side].phase !== 'answering' ||
+        !this.state[side].order.includes(cell) || this.state[side].opened.includes(cell)) return;
+    this.state[side].digChoice = cell;
+  }
+  stackPreview(side) {
+    const {blocks,stackChoice} = this.state[side];
+    const base = blocks.at(-1) ?? {position:0,width:3};
+    const position = stackChoice ?? base.position;
+    const width = blocks.length % 2 === 0 ? 3 : 1;
+    return {position,width,stable:Math.abs(position - base.position) < base.width / 2};
+  }
+  selectStack(side,position) {
+    if (this.mode !== 'stack' || this.status !== 'fighting' || this.players[side].phase !== 'answering' ||
+        ![-1,0,1].includes(position)) return;
+    this.state[side].stackChoice = position;
+  }
+  forkOptions(side) {
+    const state = this.state[side];
+    if (this.mode === 'maze' && state.progress === 1) return ['supply','map'];
+    if (this.mode === 'board' && state.progress >= 4 && state.progress < this.target && !state.boardForkUsed) return ['steady','fast'];
+    return [];
+  }
+  selectFork(side,choice) {
+    if (this.status !== 'fighting' || this.players[side].phase !== 'answering' || !this.forkOptions(side).includes(choice)) return;
+    this.state[side].forkChoice = choice;
+  }
   onCorrect(side) {
     const state = this.state[side], combo = this.players[side].combo;
     if (this.mode === 'jump' || this.mode === 'race') state.progress += this.nextStride(side,combo - 1);
     if (this.mode === 'dig') {
-      const index = state.order[state.opened.length];
+      const index = this.digTarget(side);
       state.opened.push(index);
+      state.digChoice = null;
       if (this.gems.has(index)) state.progress++;
+    }
+    if (this.mode === 'stack') {
+      const block = this.stackPreview(side);
+      state.stackStable = block.stable;
+      if (block.stable) {
+        state.blocks.push(block);
+        state.progress++;
+      }
+      state.stackChoice = null;
     }
     if (this.mode === 'tug') {
       this.pull += side === 0 ? -1 : 1;
@@ -118,8 +177,17 @@ export class SideGame extends Battle {
     }
     if (this.mode === 'match' && ++state.pairIndex === state.pairs.length) state.progress++;
     if (this.mode === 'board') {
-      state.roll = 1 + Math.floor(this.rng() * 6);
-      state.progress = Math.min(this.target,state.progress + state.roll);
+      const die = 1 + Math.floor(this.rng() * 6);
+      const fork = this.forkOptions(side).length && state.forkChoice;
+      state.roll = fork === 'steady' ? 1 + Math.ceil(die / 2) : fork === 'fast' ? die % 2 ? 1 : 6 : die;
+      if (this.forkOptions(side).length) state.boardForkUsed = true;
+      const landing = Math.min(this.target,state.progress + state.roll);
+      state.boardBonus = boardEffect(landing);
+      state.progress = Math.min(this.target,landing + state.boardBonus);
+    }
+    if (this.mode === 'maze' && state.progress === 1) {
+      state.mazeRoute = state.forkChoice ?? 'supply';
+      if (state.mazeRoute === 'supply') state.lives = Math.min(3,state.lives + 1);
     }
     if (this.mode === 'balloon') state.progress += combo >= 3 ? 2 : 1;
     if (this.mode === 'snake') {
@@ -127,7 +195,9 @@ export class SideGame extends Battle {
       state.progress++;
     }
     if (this.mode === 'runner') {
+      const previous = state.progress;
       state.progress = Math.min(this.target,state.progress + (combo >= 3 ? 2 : 1));
+      state.advance = state.progress - previous;
       state.checkpoint = Math.floor(state.progress / 4) * 4;
     }
     if (this.mode === 'defense') {
@@ -138,7 +208,7 @@ export class SideGame extends Battle {
         state.progress++;
       }
     }
-    if (['mole','blitz','shoot','maze','stack','fish'].includes(this.mode)) state.progress++;
+    if (['mole','blitz','shoot','maze','fish'].includes(this.mode)) state.progress++;
     if (this.target && state.progress >= this.target) this.finish(side);
     return {type:'correct',side};
   }
@@ -146,7 +216,11 @@ export class SideGame extends Battle {
     const state = this.state[side];
     if ((this.mode === 'jump' || this.mode === 'maze') && --state.lives === 0) this.finish(1 - side);
     if (this.mode === 'snake') state.progress = Math.max(0,state.progress - 1);
-    if (this.mode === 'runner') state.progress = Math.max(state.checkpoint,state.progress - 1);
+    if (this.mode === 'runner') {
+      const previous = state.progress;
+      state.progress = Math.max(state.checkpoint,state.progress - 1);
+      state.advance = state.progress - previous;
+    }
     if (this.mode === 'defense') {
       if (state.towers > 0) state.towers--;
       else if (--state.lives === 0) this.finish(1 - side);
