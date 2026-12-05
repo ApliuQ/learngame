@@ -843,9 +843,10 @@ function gameBoard(match,engine) {
       detail,mode === 'tug' || engine.duration ? null : field)};
   });
   const rope = el('div',{class:'game-rope','aria-hidden':true},el('span',null,'🚩'));
+  const ropeStatus = el('strong',{class:'rope-status',role:'status'});
   board.append(el('div',{class:'game-heading'},el('strong',null,games[mode].name),el('span',null,games[mode].rule),
     engine.duration ? clock : null));
-  if (mode === 'tug') board.append(rope);
+  if (mode === 'tug') board.append(rope,ropeStatus);
   board.append(el('div',{class:'game-lanes'},scenes.map(scene => scene.panel)));
   function render(now) {
     if (engine.duration) {
@@ -856,15 +857,27 @@ function gameBoard(match,engine) {
         timer.classList.toggle('clock-ending',seconds <= 5);
       }
     }
-    if (mode === 'tug') rope.style.setProperty('--pull',(engine.pull * 8) + '%');
+    if (mode === 'tug') {
+      const distance = Math.abs(engine.pull);
+      const leader = match.names[engine.tugLeader];
+      const point = distance === engine.target - 1;
+      const text = !distance ? '旗帜回到中线' : point ? '赛点 · ' + leader + '再拉一次就赢' :
+        engine.tugReversal ? '反超！' + leader + '拉过中线' : leader + '领先';
+      rope.style.setProperty('--pull',(engine.pull * 8) + '%');
+      rope.classList.toggle('rope-highlight',point || engine.tugReversal);
+      if (ropeStatus.textContent !== text) ropeStatus.textContent = text;
+    }
     for (const [i,{state,detail,cells,marker}] of scenes.entries()) {
       const {progress,lives,opened} = state;
       detail.textContent = mode === 'snake' ? (progress + 1) + ' / ' + (engine.target + 1) + ' 节' :
         mode === 'defense' ? progress + ' / ' + engine.target + ' 波 · 防御塔 ' + state.towers + ' · 城墙 ' + lives :
         mode === 'balloon' ? progress + ' 分' + (engine.players[i].combo >= 3 ? ' · 双倍连击' : '') :
-        mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' :
+        mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' +
+          (progress < engine.target && lives ? ' · 答对跳 ' + engine.nextStride(i) + ' 步' : '') :
         mode === 'maze' ? progress + ' / ' + engine.target + ' 路口 · 剩余 ' + lives + ' 次机会' :
-        mode === 'race' ? progress + '%' : mode === 'dig' ? progress + ' / 3 宝石' :
+        mode === 'race' ? progress + '%' + (progress < engine.target ? engine.nextStride(i) === engine.target - progress ?
+          ' · 冲刺！答对即到终点' : ' · 答对前进 ' + engine.nextStride(i) + '%' : '') :
+        mode === 'dig' ? progress + ' / 3 宝石' :
         engine.duration ? progress + ' 分' : Object.hasOwn(totals,mode) ? progress + ' / ' + engine.target + ' ' + totals[mode] +
           (mode === 'board' && state.roll ? ' · 🎲 ' + state.roll + ' 点' : '') :
           Math.max(0,(i === 0 ? -1 : 1) * engine.pull) + ' / 5';
@@ -894,7 +907,13 @@ function gameBoard(match,engine) {
       } else if (Object.hasOwn(totals,mode)) {
         for (const [index,cell] of cells.entries()) cell.classList.toggle('scored',index < progress);
       }
-      if (mode === 'jump' || mode === 'race') marker.style.setProperty('--position',(progress / engine.target * 100) + '%');
+      if (mode === 'jump' || mode === 'race') {
+        marker.style.setProperty('--position',(progress / engine.target * 100) + '%');
+        if (mode === 'jump') for (const [index,cell] of cells.entries()) {
+          cell.classList.toggle('jump-landing',lives > 0 && index > progress && index === progress + engine.nextStride(i));
+        }
+        if (mode === 'race') marker.classList.toggle('race-boost',engine.players[i].combo >= 2);
+      }
       if (mode === 'dig') for (const [index,cell] of cells.entries()) {
         if (!opened.includes(index)) continue;
         cell.classList.add('dug');

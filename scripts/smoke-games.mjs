@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {difficulties} from '../src/data.js';
 import {games} from '../src/games.js';
 
 const origin = process.env.SITE_URL ?? 'http://localhost:5173';
@@ -20,8 +21,9 @@ const geographyOnly = only === 'geography';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
+const arenaBotsOnly = only === 'arena-bots';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly ? [] : only ? only.split(',') : Object.keys(games);
+  clockOnly || geographyOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -745,10 +747,11 @@ async function checkNonogram(name,cdp) {
   assert.match(await evaluate(() => document.querySelector('.nonogram-grid tbody tr th').getAttribute('aria-label')),/符合线索/);
   await use('.screen-learning header button:first-child',method);
   await wait(() => document.querySelector('dialog[open] [data-keep-learning]'));
-  await use('[data-keep-learning]',method);
+  await use('dialog[open] [data-keep-learning]',method);
   assert.ok(await evaluate(() => document.querySelector('[data-pixel="0-0"].painted') && !document.querySelector('dialog[open]')));
   await use('.screen-learning header button:first-child',method);
-  await use('[data-leave-learning]',method);
+  await wait(() => document.querySelector('dialog[open] [data-leave-learning]'));
+  await use('dialog[open] [data-leave-learning]',method);
   await wait(() => document.querySelector('[data-learning="nonogram"]'));
   await use('[data-learning="nonogram"]',method);
   await wait(() => document.querySelector('.nonogram-grid'));
@@ -1145,6 +1148,48 @@ async function checkHomeNavigation(cdp) {
   console.log('phone · home-nav：首屏可直达独立学习游戏，滑到玩法列表末尾仍可按所选玩法开局');
 }
 
+async function checkArenaBots(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp);
+  const method = name === 'phone' ? 'touch' : 'keyboard';
+  const gamesToCheck = process.env.SMOKE_BOT_GAMES?.split(',') ?? Object.keys(games);
+  for (const id of gamesToCheck) {
+    assert.ok(Object.hasOwn(games,id),id);
+    for (const difficulty of difficulties) {
+      await evaluate((prefix,profile,id) => {
+        const settings = JSON.parse(profile);
+        Object.assign(settings.config,{questionLimit:0,roundSeconds:0});
+        settings.difficulty = id;
+        localStorage.setItem(prefix + 'settings',JSON.stringify(settings));
+      },prefix,profile,difficulty.id);
+      const query = 'grade=2&subject=math&unit=' + encodeURIComponent('两位数加法') + '&game=' + id;
+      await send('Page.navigate',{url:origin + '/?bot=' + id + '-' + difficulty.id + '#setup?' + query + '&step=heroes&kind=bot'});
+      const launch = '.screen-setup > .actions .primary';
+      await wait(selector => document.querySelector(selector),launch);
+      assert.match(await evaluate(() => document.querySelector('.difficulty .selected strong').textContent),new RegExp(difficulty.name));
+      await use(launch,method);
+      const result = () => document.querySelector('.result-title h2')?.textContent;
+      const step = async () => {
+        for (let tries = 0; tries < 150; tries++) {
+          const title = await evaluate(result);
+          if (title) return title;
+          const option = await evaluate(buttonFor,0,true);
+          if (option) {
+            await use('.side-0 .options button:nth-child(' + (option.index + 1) + ')',method);
+            await wait(() => document.querySelector('.result-title') ||
+              document.querySelector('.side-0 .feedback')?.textContent === '答对！' &&
+              !document.querySelector('.side-0 .options button:not(:disabled)'));
+          } else await delay(65);
+        }
+        return await evaluate(result);
+      };
+      try {assert.equal(await step(),'你赢了');}
+      catch (error) {throw new Error(id + ' · ' + difficulty.name + '：' + error.message,{cause:error});}
+      console.log(name + ' · ' + id + ' · ' + difficulty.name + '：获胜');
+    }
+  }
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -1172,6 +1217,10 @@ async function check(name,[width,height,mobile],browser) {
     if (homeNavOnly) {
       mode = 'home-nav';
       await checkHomeNavigation(cdp);
+    }
+    if (arenaBotsOnly) {
+      mode = 'arena-bots';
+      await checkArenaBots(name,cdp);
     }
     for (const [round,id] of modes.entries()) {
       mode = id;
@@ -1234,6 +1283,17 @@ async function check(name,[width,height,mobile],browser) {
       await wait(buttonFor,1,true);
       assert.ok(await perform(1,true,'keyboard'));
       await wait(() => document.querySelector('.side-1 .feedback')?.textContent === '答对！');
+      if (mode === 'jump') {
+        assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/答对跳 2 步/);
+        assert.equal(await evaluate(() => Array.from(document.querySelector('.game-jump .game-field').children).findIndex(cell => cell.classList.contains('jump-landing'))),3);
+      }
+      if (mode === 'race') assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/答对前进 12%/);
+      if (mode === 'tug') {
+        assert.match(await evaluate(() => document.querySelector('.rope-status').textContent),/中线/);
+        await wait(buttonFor,1,true);
+        assert.ok(await perform(1,true,'keyboard'));
+        await wait(() => document.querySelector('.rope-status')?.textContent.startsWith('反超'));
+      }
       assert.equal(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),true,'横向溢出');
       await evaluate(() => scrollTo(0,0));
       const metrics = await send('Page.getLayoutMetrics');

@@ -17,10 +17,14 @@ const play = (engine,side,now,correct = true) => {
 
 test('跳一跳用连击增加步长，答错掉命并记录错题',() => {
   const jumping = game('jump');
+  assert.equal(jumping.nextStride(0),1);
   play(jumping,0,200);
+  assert.equal(jumping.nextStride(0),2);
   play(jumping,0,300);
   assert.equal(jumping.state[0].progress,3);
+  assert.equal(jumping.nextStride(0),3);
   play(jumping,0,400,false);
+  assert.equal(jumping.nextStride(0),1);
   play(jumping,0,500,false);
   play(jumping,0,600,false);
   assert.equal(jumping.state[0].lives,0);
@@ -46,11 +50,24 @@ test('拔河两侧拉力可抵消，赛车先到终点获胜',() => {
   play(tug,1,200);
   play(tug,0,300);
   assert.equal(tug.pull,0);
+  assert.equal(tug.tugReversal,false);
   for (let i = 0; i < 5; i++) play(tug,1,400+i);
   assert.equal(tug.summary().winner,1);
+  const reversal = game('tug');
+  play(reversal,0,200);
+  play(reversal,1,300);
+  play(reversal,1,400);
+  assert.equal(reversal.tugLeader,1);
+  assert.equal(reversal.tugReversal,true);
+  play(reversal,1,500);
+  assert.equal(reversal.tugReversal,false);
+  play(reversal,0,600);
+  assert.equal(reversal.tugLeader,1);
+  assert.equal(reversal.tugReversal,false);
   play(race,0,200);
   play(race,0,300);
   assert.equal(race.state[0].progress,22);
+  assert.equal(race.nextStride(0),14);
   assert.equal(race.state[1].progress,0);
   while (race.status === 'fighting') play(race,0,race.now+1);
   assert.equal(race.state[0].progress,100);
