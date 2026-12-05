@@ -91,6 +91,8 @@ test('三年级补编题库各有至少百题，覆盖本年级核心主题',asy
     ['chinese','标点与对话','“你准备好了吗”的句末','问号'],
     ['science','有趣的磁铁','条形磁铁的两个北极相互靠近后分开','同名磁极相斥'],
     ['civics','安全记心上','发现户外积水旁有破损电线','离开积水和电线，告诉成人来处理'],
+    ['music','音程的半音距离','C 到同组的降 E','三个半音'],
+    ['art','定格动画','让橡皮泥人物在画面里向前走','每移动一小步就拍一张照片'],
   ];
   for (const [subject,topic,clue,answer] of samples) {
     const {items,units} = await loadCurriculum(3,subject);
