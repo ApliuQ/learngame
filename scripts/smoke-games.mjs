@@ -22,6 +22,7 @@ const timelineOnly = only === 'timeline';
 const leverOnly = only === 'lever';
 const spellingOnly = only === 'spelling';
 const elementsOnly = only === 'elements';
+const typingOnly = only === 'typing';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
@@ -29,7 +30,7 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -1162,6 +1163,54 @@ async function checkElements(name,cdp) {
   console.log(name + ' · elements：三档通关、错配反馈、暂停、重开和刷新存档正常');
 }
 
+async function checkTyping(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use,level} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const input = '[data-typing-input]';
+  const status = () => document.querySelector('.typing-panel .learning-session-body [role="status"]')?.textContent;
+  const focus = async () => {
+    if (method === 'touch') await use(input,method);
+    else await evaluate(selector => document.querySelector(selector).focus(),input);
+  };
+  const press = async key => {
+    const windowsVirtualKeyCode = key === 'Backspace' ? 8 : 13;
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key,code:key,windowsVirtualKeyCode});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key,code:key});
+  };
+  await send('Page.navigate',{url:origin + '/?typing#learning?play=typing'});
+  await wait(() => document.querySelector('[data-typing-title]'));
+  await focus();
+  await send('Input.insertText',{text:'r'});
+  await checkPracticeSession(cdp,use,method,status,'已正确录入 0 / 8 个字符',name);
+  for (const id of ['easy','medium','hard']) {
+    await level(id);
+    for (let line = 0; line < 5; line++) {
+      await focus();
+      const target = await evaluate(() => document.querySelector('.typing-reference').getAttribute('aria-label'));
+      if (id === 'easy' && line === 0) {
+        await send('Input.insertText',{text:'R'});
+        assert.match(await evaluate(status),/第 1 个字符不一致/);
+        assert.equal(await evaluate(() => document.querySelector('[data-typing-next]').disabled),true);
+        await press('Backspace');
+      }
+      for (const character of target) {
+        await send('Input.insertText',{text:character});
+        if (id === 'medium' && line === 2 && character === ',') await capturePracticePage(cdp,'typing',name);
+      }
+      assert.equal(await evaluate(status),'本行一致。');
+      if (method === 'keyboard') await press('Enter');
+      else await use('[data-typing-next]',method);
+    }
+    assert.match(await evaluate(status),new RegExp('录入 5 行.*无错字通过 ' + (id === 'easy' ? 4 : 5) + ' / 5 行'));
+    await checkPracticeReturn(cdp,use,method,'typing');
+  }
+  await evaluate(() => {window.beforeTypingReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeTypingReload && document.querySelector('.typing-panel .game-best')?.textContent),/最佳：\d+ 秒/);
+  console.log(name + ' · typing：三档通关、错字定位、回改、暂停、重开和刷新存档正常');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -1779,6 +1828,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'elements';
       await checkElements(name,cdp);
     }
+    if (!only || typingOnly) {
+      mode = 'typing';
+      await checkTyping(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -1813,6 +1866,7 @@ try {
   if (!only || leverOnly) console.log('Chrome：支点实验室覆盖 ' + selected.length + ' 种尺寸');
   if (!only || spellingOnly) console.log('Chrome：单词拼写塔覆盖 ' + selected.length + ' 种尺寸');
   if (!only || elementsOnly) console.log('Chrome：元素档案柜覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || typingOnly) console.log('Chrome：键盘抄录站覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }
