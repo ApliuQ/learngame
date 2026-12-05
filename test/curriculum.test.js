@@ -375,6 +375,21 @@ test('九年级日语有至少百题，覆盖文化交流、环境与科技',asy
     '用水量比上个月减少了。');
 });
 
+test('九年级影视、戏剧和舞蹈各有至少百题并覆盖编创实践',async () => {
+  const samples = [
+    ['film','叙事蒙太奇','只拍出发时的校门和抵达后的山顶','省略途中过程，压缩叙事时间'],
+    ['drama','协作的魅力','演员一说关键词灯光就需要变化，但每场念词速度不同','用该句台词而非固定秒数作为灯光提示'],
+    ['dance','动作密码','把原来朝右的动作换成对称的左侧动作','左右镜像'],
+  ];
+  for (const [subject,topic,clue,answer] of samples) {
+    const {items,units} = await loadCurriculum(9,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt.endsWith('：' + clue))?.answer,answer);
+  }
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
