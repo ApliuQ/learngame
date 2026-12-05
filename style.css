@@ -246,6 +246,9 @@ small,.muted { color:var(--muted); }
 .arena-icon { font-size:1.6rem; }
 .home-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.75rem; margin:1.5rem auto; max-width:44rem; }
 .home-actions button { padding:.85rem 1.15rem; font-size:clamp(.95rem,1.5vw,1.3rem); }
+.game-start { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.45rem; padding:.5rem;
+  background:var(--panel); border:1px solid var(--edge); border-radius:.8rem; }
+.game-start strong { color:var(--gold); }
 .home-decoration { position:absolute; inset:0; display:flex; justify-content:space-between; align-items:center; padding:4vw; opacity:.6; pointer-events:none; }
 .hero-art { --hero:#ffad67; position:relative; display:grid; place-items:center; isolation:isolate;
   width:5.1rem; aspect-ratio:1; margin-inline:auto; border:2px solid var(--hero); border-radius:30%;
@@ -386,6 +389,10 @@ dialog::backdrop { background:#070923b8; }
   .fighter { border-radius:9px; }
   .battle-bar { justify-content:center; }
   .home-decoration { opacity:.35; }
+  .screen-home { overflow:clip; }
+  .game-start { position:sticky; inset-block-start:0; z-index:2; gap:.25rem; }
+  .game-start strong { flex-basis:100%; font-size:.92rem; }
+  .game-start button { padding:.35rem .5rem; font-size:.85rem; }
   .arena-picker { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.28rem; }
   .arena-picker button { padding:.4rem .15rem; }
   .arena-picker small { font-size:.68rem; }
