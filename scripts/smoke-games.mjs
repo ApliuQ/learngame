@@ -176,9 +176,11 @@ async function checkTwentyFour(name,cdp) {
   assert.match(await wait(() => {
     const status = document.querySelector('.make-panel [role=status]')?.textContent;
     return status?.startsWith('成功！') && status;
-  }),/新纪录/);
+  }),/新纪录.*补给/);
+  await evaluate(() => { window.beforeLearningReload = true; });
   await send('Page.reload',{ignoreCache:true});
-  assert.match(await wait(() => document.querySelector('.make-panel .game-best')?.textContent),/最佳：\d+ 秒/);
+  assert.match(await wait(() => !window.beforeLearningReload &&
+    document.querySelector('.make-panel .game-best')?.textContent),/最佳：\d+ 秒/);
   console.log(name + ' · 24：触控、键盘、撤销、结算、重载存档正常');
 }
 
@@ -210,9 +212,11 @@ async function checkPizza(name,cdp) {
     await space('[data-submit]');
     await space('[data-continue]');
   }
-  assert.match(await wait(() => document.querySelector('[data-replay]') && document.querySelector('.pizza-panel').textContent),/完成全部 5 份订单！.*新纪录/);
+  assert.match(await wait(() => document.querySelector('[data-replay]') && document.querySelector('.pizza-panel').textContent),/完成全部 5 份订单！.*新纪录.*补给/);
+  await evaluate(() => { window.beforeLearningReload = true; });
   await send('Page.reload',{ignoreCache:true});
-  assert.match(await wait(() => document.querySelector('.pizza-panel .game-best')?.textContent),/最佳：\d+ 秒/);
+  assert.match(await wait(() => !window.beforeLearningReload &&
+    document.querySelector('.pizza-panel .game-best')?.textContent),/最佳：\d+ 秒/);
   console.log(name + ' · pizza：扇形触控、键盘、五道订单结算、重载存档正常');
 }
 
@@ -270,6 +274,11 @@ async function checkAtlas(name,cdp) {
   assert.match(await wait(() => !window.beforeAtlasReload &&
     document.querySelector('[data-subject="math"][aria-label="数学，已点亮"]') &&
     document.querySelector('.atlas-panel')?.textContent),/已建造：瞭望台/);
+  if (!only) {
+    await click('[data-claim-supply]');
+    assert.equal(await evaluate(() => !!document.querySelector('[data-claim-supply]')),false);
+    assert.match(await evaluate(() => document.querySelector('.atlas-panel').textContent),/补给已入库/);
+  }
   console.log(name + ' · atlas：远征两种输入、反馈、点亮信标、建造与重载正常');
 }
 

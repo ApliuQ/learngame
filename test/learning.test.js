@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TwentyFourRound,solve24,twentyFourLevels} from '../src/learning/twenty-four.js';
-import {getLearningBest,recordLearningBest} from '../src/storage.js';
+import {atlasSupplies,fundAtlas,getLearningBest,recordLearningBest} from '../src/storage.js';
 import {pizzaLevels,requiredSlices} from '../src/learning/fraction-pizza.js';
-import {buildFacility,createAtlas,Expedition,litSubjects,rank,recordExpedition,regions} from '../src/learning/atlas.js';
+import {buildFacility,claimSupplies,createAtlas,Expedition,litSubjects,pendingSupplies,rank,recordExpedition,regions} from '../src/learning/atlas.js';
 import {gradeSubjects,loadCurriculum} from '../src/curriculum.js';
 
 test('24 点难度与题库匹配，包括必须经过分数的题',() => {
@@ -93,4 +93,16 @@ test('一次远征使用所选学科的不同题目，结算前不能判胜',asy
   }
   assert.equal(voyage.correct,4);
   assert.equal(voyage.won,true);
+});
+
+test('营地补给每玩法每天一次，领取后不会重复兑换',() => {
+  const before = atlasSupplies(), atlas = {...createAtlas(),claimedSupplies:before};
+  assert.equal(fundAtlas('arena.fish','2026-12-5'),true);
+  assert.equal(fundAtlas('arena.fish','2026-12-5'),false);
+  assert.equal(fundAtlas('learning.pizza','2026-12-5'),true);
+  assert.equal(fundAtlas('arena.fish','2026-12-6'),true);
+  assert.equal(pendingSupplies(atlas,atlasSupplies()),3);
+  const supplied = claimSupplies(atlas,atlasSupplies());
+  assert.equal(supplied.crystals,3);
+  assert.equal(claimSupplies(supplied,atlasSupplies()),supplied);
 });

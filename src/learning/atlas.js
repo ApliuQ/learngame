@@ -1,7 +1,7 @@
 import {gradeLabel,gradeSubjects,loadCurriculum,subjects,validCurriculum} from '../curriculum.js';
 import {ClassroomRound} from '../engine.js';
 import {explainQuestion} from '../practice.js';
-import {dayKey,getAtlas,putAtlas} from '../storage.js';
+import {atlasSupplies,dayKey,getAtlas,putAtlas} from '../storage.js';
 
 export const regions = [
   {name:'萤火原野',story:'一场风暴吹散了灯塔的星图。点亮学科信标，给失航的种子舰指路。',grades:[1,2,3,4,5,6],color:'#99d9a4'},
@@ -25,6 +25,11 @@ export const createAtlas = () => ({xp:0,crystals:0,beacons:{},camps:{},daily:{da
 const key = (grade,subject) => grade + '.' + subject;
 export const litSubjects = (atlas,grade) => gradeSubjects[grade]?.filter(subject => atlas.beacons[key(grade,subject)]).length ?? 0;
 export const rank = atlas => 1 + Math.floor(Math.sqrt(atlas.xp / 12));
+export const pendingSupplies = (atlas,total) => Math.max(0,total - (atlas.claimedSupplies ?? 0));
+export function claimSupplies(atlas,total) {
+  const pending = pendingSupplies(atlas,total);
+  return pending ? {...atlas,crystals:atlas.crystals + pending,claimedSupplies:total} : atlas;
+}
 
 export function buildFacility(atlas,grade) {
   const level = atlas.camps[grade] ?? 0;
@@ -82,6 +87,7 @@ export function mount(panel,{el,button,picker}) {
     const destination = regions[region], level = atlas.camps[grade] ?? 0, found = litSubjects(atlas,grade);
     const next = facilities[level];
     const built = facilities.slice(0,level);
+    const supply = pendingSupplies(atlas,atlasSupplies());
     panel.replaceChildren(
       el('div',{class:'atlas-banner'},
         el('p',{class:'eyebrow'},'STARLIGHT ATLAS'),
@@ -113,6 +119,10 @@ export function mount(panel,{el,button,picker}) {
         button('启航 · ' + subjects[subject],start,{class:'primary','data-launch':''})),
       el('section',{class:'atlas-section'},
         el('h3',null,gradeLabel(grade) + ' · 营地'),
+        el('p',null,'擂台一局答对至少 3 题，或独立游戏满条件通关，可为营地送补给；每种玩法每天一次。'),
+        supply ? button('领取 ' + supply + ' 份补给（每份 1 星晶）',() => {
+          save(claimSupplies(atlas,atlasSupplies())); message = '补给已入库。'; map('[data-launch]');
+        },{'data-claim-supply':''}) : null,
         el('p',null,built.length ? '已建造：' + built.map(({name}) => name).join('、') : '营地还是空地，先点亮第一座信标。'),
         next ? el('p',null,'下一座：' + next.name + ' · ' + next.text + '（' + next.cost + ' 星晶，至少点亮 ' + next.subjects + ' 门学科）') :
           el('p',null,'传送门已点亮，跨学科航线修复完成。'),

@@ -68,7 +68,7 @@ export class TwentyFourRound {
   }
 }
 
-export function mount(screen,{el,button,picker,getBest,recordBest}) {
+export function mount(screen,{el,button,picker,getBest,recordBest,sendSupply}) {
   let level = 'easy', index = -1, round, started, left = null, operation = null;
   let hint = '', seenHint = false, message = '', result;
   const next = (same = false,focus) => {
@@ -96,7 +96,7 @@ export function mount(screen,{el,button,picker,getBest,recordBest}) {
         left = operation = null;
         if (round.solved) {
           const seconds = Math.max(1,Math.ceil((performance.now() - started) / 1000));
-          result = {seconds,improved:!seenHint && recordBest(level,seconds)};
+          result = {seconds,improved:!seenHint && recordBest(level,seconds),supplied:!seenHint && sendSupply()};
         } else if (round.cards.length === 1) message = '还没有得到 24，可撤销一步再试。';
       }
     }
@@ -122,7 +122,8 @@ export function mount(screen,{el,button,picker,getBest,recordBest}) {
     ],() => play(i),{class:'make-card' + (i === left ? ' selected' : ''),'aria-pressed':String(i === left),'data-card':i,
       disabled:!!result}));
     const status = el('p',{role:'status'},result ? '成功！' + round.cards[0].text + ' = 24 · 用时 ' + result.seconds +
-      ' 秒' + (result.improved ? ' · 新纪录' : seenHint ? ' · 使用提示，不计最佳纪录' : '') :
+      ' 秒' + (result.improved ? ' · 新纪录' : seenHint ? ' · 使用提示，不计最佳纪录' : '') +
+      (result.supplied ? ' · 已给星图远征送出补给' : '') :
       message || (left === null ? '先选一张数字牌。' : operation ? '再选另一张牌。' : '选一个运算符号。'));
     screen.replaceChildren(
       el('p',null,'用完四张牌，每张恰好一次。两张牌通过 +、−、× 或 ÷ 合并；可以使用分数。'),

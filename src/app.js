@@ -1,6 +1,6 @@
 import {academies, difficulties, grades, heroes, modeLabels, pictogram, rewardHeroes} from './data.js';
 import {Battle, ClassroomRound, campaignChapters, canPlay, chapterSize, earnedStars, levelCount, levelProfile} from './engine.js';
-import {allLists, badges, dayKey, deleteList, exportLists, getBestScores, getLearningBest, getProfile, getProgress, getRecords, getSettings, getWrongBook,
+import {allLists, badges, dayKey, deleteList, exportLists, fundAtlas, getBestScores, getLearningBest, getProfile, getProgress, getRecords, getSettings, getWrongBook,
   importLists, parseWords, putSettings, recordLearningBest, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, explainQuestion, mathFormats, practiceSummary, questionKey, usesNumbers} from './practice.js';
@@ -323,7 +323,7 @@ function learning(screen) {
   const token = revision;
   load().then(({mount}) => {
     if (token !== revision) return;
-    dispose = mount(panel,{el,button,picker,getBest:level => getLearningBest(id,level),
+    dispose = mount(panel,{el,button,picker,sendSupply:() => fundAtlas('learning.' + id),getBest:level => getLearningBest(id,level),
       recordBest:(level,score) => recordLearningBest(id,level,score)});
   }).catch(() => {
     if (token === revision) panel.replaceChildren('无法加载' + name + '。',button('重试',paint));
@@ -1146,7 +1146,7 @@ function result(screen) {
   screen.append(header(match.name + ' · ' + games[game].name + '结果'),el('div',{class:'result-title'},el('p',{class:'eyebrow'},'BATTLE RESULT'),el('h2',null,title),
     campaign ? el('p',{class:'stars'},'★'.repeat(stars) + '☆'.repeat(3 - stars)) : null,
     el('p',{class:'game-best'},'获得 ⭐ ' + rewards.stars + ' 星 · 🪙 ' + rewards.coins + ' 金币',
-      rewards.dailyWon ? ' · 每日挑战完成' : ''),
+      rewards.dailyWon ? ' · 每日挑战完成' : '',rewards.supplied ? ' · 已给星图远征送出补给' : ''),
     rewards.earned.length ? el('p',{class:'game-best'},'🏅 新徽章：' + rewards.earned.join('、')) : null,
     el('p',{class:'muted'},'用时 ' + Math.floor(summary.elapsed / 60000) + ' 分 ' + Math.floor(summary.elapsed / 1000 % 60) + ' 秒'),
     match.kind === 'bot' && !match.daily ? el('p',null,match.bot.name + ' · ' + recordLine(getRecords(match.saveKey)[match.bot.id])) : null),

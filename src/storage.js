@@ -145,6 +145,13 @@ export const getBestScores = arena => read(arenaKey('best',arena),{});
 export const getLearningBest = (game,level) => read('learning.' + game + '.' + level,null);
 export const getAtlas = fallback => read('learning.atlas',fallback);
 export const putAtlas = atlas => write('learning.atlas',atlas);
+export function fundAtlas(source,date = dayKey()) {
+  const ledger = read('learning.atlas-supply',{total:0,sources:{}});
+  if (ledger.sources[source] === date) return false;
+  write('learning.atlas-supply',{total:ledger.total + 1,sources:{...ledger.sources,[source]:date}});
+  return true;
+}
+export const atlasSupplies = () => read('learning.atlas-supply',{total:0}).total;
 export function recordLearningBest(game,level,seconds) {
   const previous = getLearningBest(game,level);
   if (!Number.isFinite(seconds) || seconds <= 0 || (previous !== null && seconds >= previous)) return false;
@@ -176,9 +183,10 @@ export function recordRewards(battle,summary,stars) {
   const earned = badges.filter(([, ,test]) => test(profile) && !test(previous)).map(([,name]) => name);
   write('profile',profile);
   const {saveKey,game} = battle;
+  const supplied = battle.kind !== 'warmup' && player.correct >= 3 && fundAtlas('arena.' + game,date);
   const best = getBestScores(saveKey), score = game === 'arena' ? player.correct : player.progress;
   if (best[game] === undefined || score > best[game]) write(arenaKey('best',saveKey),{...best,[game]:score});
-  return {coins,stars,earned,dailyWon};
+  return {coins,stars,earned,dailyWon,...(supplied ? {supplied} : {})};
 }
 export function recordSolo(battle, summary, stars) {
   const arena = battle.saveKey ?? battle.arena;
