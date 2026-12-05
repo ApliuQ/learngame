@@ -555,6 +555,16 @@ test('高二美术和艺术各有至少百题，涵盖绘画实践和跨学科�
   }
 });
 
+test('高二体育与健康有至少百题，涵盖专项技能和练习评价',async () => {
+  const {items,units} = await loadCurriculum(11,'pe');
+  assert.ok(items.length >= 100);
+  assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+  assert.ok(units.includes('体操类运动'));
+  assert.equal(items.find(item => item.topic === '专项练习评价' && item.prompt ===
+    '选最适合记录所述进步的指标：篮球定点投篮的命中表现是否提高')?.answer,
+    '相同距离和出手次数下的命中率');
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
