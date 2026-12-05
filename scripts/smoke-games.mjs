@@ -15,7 +15,8 @@ const robotOnly = only === 'robot';
 const circuitOnly = only === 'circuit';
 const marketOnly = only === 'market';
 const nonogramOnly = only === 'nonogram';
-const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ? [] : only ? only.split(',') : Object.keys(games);
+const clockOnly = only === 'clock';
+const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly || clockOnly ? [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[390,844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
@@ -468,6 +469,50 @@ async function checkNonogram(name,cdp) {
   console.log(name + ' · nonogram：触控、方向键、留空标记、完成与重载正常');
 }
 
+async function checkClock(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  await send('Page.navigate',{url:origin + '/?clock-regression#learning?play=clock'});
+  await wait(() => document.querySelector('.clock-face'));
+  const touchDial = async position => {
+    const point = await evaluate(position => {
+      const node = document.querySelector('.clock-face');
+      node.scrollIntoView({block:'center'});
+      const {x,y,width,height} = node.getBoundingClientRect(), angle = position * Math.PI / 6;
+      return {x:x + width * (.5 + .38 * Math.sin(angle)),y:y + height * (.5 - .38 * Math.cos(angle))};
+    },position);
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  const click = selector => evaluate(selector => document.querySelector(selector).click(),selector);
+  const time = () => document.querySelector('.clock-adjust strong').textContent;
+  await touchDial(7);
+  assert.equal(await evaluate(time),'7:00');
+  await click('[data-clock-check]');
+  assert.match(await evaluate(() => document.querySelector('.clock-status').textContent),/校时正确/);
+  await click('[data-clock-next]');
+  await evaluate(() => document.querySelector('.clock-face').focus());
+  for (let i = 0; i < 3; i++) {
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowLeft',code:'ArrowLeft'});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowLeft',code:'ArrowLeft'});
+  }
+  await click('[data-clock-hand="minute"]');
+  await touchDial(6);
+  assert.equal(await evaluate(time),'9:30');
+  await click('[data-clock-check]');
+  assert.ok(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await evaluate(() => window.scrollTo(0,0));
+  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+  await writeFile(resolve(output,'clock-' + name + '.png'),Buffer.from(data,'base64'));
+  await click('[data-clock-next]');
+  await click('[data-clock-check]');
+  await click('[data-clock-next]');
+  assert.match(await evaluate(() => document.querySelector('.clock-status').textContent),/完成 3 项校时，核对 3 次.*补给/);
+  await evaluate(() => { window.beforeClockReload = true; });
+  await send('Page.reload',{ignoreCache:true});
+  assert.match(await wait(() => !window.beforeClockReload && document.querySelector('.clock-panel .game-best')?.textContent),/最佳：核对 3 次/);
+  console.log(name + ' · clock：触控定位、方向键校时、结算与重载正常');
+}
+
 async function check(name,[width,height,mobile],browser) {
   const created = await browser.send('Target.createBrowserContext');
   const browserContextId = created.browserContextId;
@@ -601,6 +646,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'nonogram';
       await checkNonogram(name,cdp);
     }
+    if (!only || clockOnly) {
+      mode = 'clock';
+      await checkClock(name,cdp);
+    }
     assert.deepEqual(cdp.errors,[]);
   } catch (error) {
     throw new Error(name + ' · ' + (mode ?? '初始化') + '：' + error.message,{cause:error});
@@ -628,6 +677,7 @@ try {
   if (!only || circuitOnly) console.log('Chrome：电路工坊覆盖 ' + selected.length + ' 种尺寸');
   if (!only || marketOnly) console.log('Chrome：零钱小铺覆盖 ' + selected.length + ' 种尺寸');
   if (!only || nonogramOnly) console.log('Chrome：像素数织覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || clockOnly) console.log('Chrome：钟楼校时覆盖 ' + selected.length + ' 种尺寸');
 } finally {
   browser.close();
 }

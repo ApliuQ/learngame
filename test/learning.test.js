@@ -11,6 +11,16 @@ import {chapterOpen,chapters,claimMission,clearChapter,logMission,missionFor} fr
 import {circuitLevels,initialCircuit,readCircuit} from '../src/learning/circuit.js';
 import {checkChange,denominations,marketLevels,totalChange} from '../src/learning/market.js';
 import {clues,matches,nonogramLevels,runs} from '../src/learning/nonogram.js';
+import {clockLevels,dialValue,hourAngle,targetTime} from '../src/learning/clock.js';
+
+test('钟楼跨小时和十二点折返，时针随分钟移动且表盘从顶部顺时针读数',() => {
+  assert.deepEqual(clockLevels.hard.orders.map(targetTime),[{hour:5,minute:6},{hour:12,minute:13},{hour:1,minute:12}]);
+  assert.deepEqual(targetTime({hour:12,minute:0}),{hour:12,minute:0});
+  assert.equal(hourAngle(9,30),285);
+  assert.equal(hourAngle(12,30),15);
+  assert.deepEqual([[0,-1],[1,0],[0,1],[-1,0]].map(([x,y]) => dialValue(x,y,60)),[0,15,30,45]);
+  assert.equal(dialValue(-1,-1,12),11);
+});
 
 test('数织以连续格数作为线索，三档题目各有唯一解',() => {
   assert.deepEqual(runs('##x###.#'),[2,3,1]);
