@@ -439,6 +439,31 @@ dialog::backdrop { background:#070923b8; }
 .typing-done { color:#93eec5; animation:typing-confirm .22s ease-out; }
 @keyframes typing-confirm { from { opacity:.55; transform:translateY(.16rem); } }
 @media (prefers-reduced-motion:reduce) { .typing-done { animation:none; } }
+.tangram-panel { max-width:58rem; margin-inline:auto; }
+.tangram-workspace { display:grid; gap:.7rem; align-items:start; }
+.tangram-board { border:1px solid #68749e; border-radius:.6rem; background:#111a2c; overflow:hidden; cursor:crosshair; }
+.tangram-board-image { display:block; width:100%; pointer-events:none; }
+.tangram-grid { stroke:#34415d; stroke-width:.025; }
+.tangram-target { fill:#324676; stroke:#324676; stroke-width:.018; }
+.tangram-outline { fill:none; stroke:#9cb7ff; stroke-width:.055; stroke-linecap:round; }
+.tangram-guide { fill:none; stroke:#9cb7ff; stroke-width:.023; stroke-dasharray:.075 .055; }
+.tangram-placed { stroke:#192744; stroke-width:.032; stroke-linejoin:round; }
+.tangram-current { opacity:.55; }
+.tangram-reference { fill:#78bbff33; stroke:#abdeff; stroke-width:.07; stroke-dasharray:.15 .07; }
+.tangram-draft { fill-opacity:.5; stroke:#fff1ae; stroke-width:.052; stroke-dasharray:.12 .075; }
+.tangram-invalid { fill-opacity:.22; stroke:#ffac95; }
+.tangram-anchor { fill:#fff4bc; stroke:#122033; stroke-width:.035; }
+.tangram-toolbox { min-width:0; }
+.tangram-tray, .tangram-tools { display:flex; flex-wrap:wrap; gap:.4rem; }
+.tangram-tray button, .tangram-tools button { min-height:44px; padding:.3rem .58rem; }
+.tangram-tray button { display:inline-flex; align-items:center; gap:.15rem; }
+.tangram-tray svg { width:1.35rem; height:1.35rem; }
+.tangram-panel button[aria-pressed="true"] { outline:2px solid var(--gold); outline-offset:-2px; }
+.tangram-progress, #tangram-position { color:var(--gold); }
+.tangram-status { min-height:2.7em; margin:.4rem 0; }
+@media (min-width:700px) {
+  .tangram-workspace { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); }
+}
 .fighter { min-width:0; display:grid; gap:.5rem; padding:clamp(.4rem,1.6vw,1.3rem); background:#151c37; border:1px solid var(--hero); border-radius:18px; }
 .fighter-header { display:flex; gap:clamp(.4rem,1vw,1rem); align-items:center; }
 .fighter-header .hero-art { width:clamp(2.75rem,8vw,7rem); margin:0; flex:none; }

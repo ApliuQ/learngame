@@ -19,6 +19,32 @@ import {leverLevels,leverTorques} from '../src/learning/lever.js';
 import {spellMarks,spellingLevels} from '../src/learning/spelling.js';
 import {elementLevels,matchElement} from '../src/learning/elements.js';
 import {typingProgress} from '../src/learning/typing.js';
+import {boardSize,placementError,silhouette,tileCells,traceSilhouette,vertices} from '../src/learning/tangram-geometry.js';
+import {tangramLevels} from '../src/learning/tangram-levels.js';
+
+test('七巧板九幅图可拼成，分割线不是边界，旋转不能替代平行四边形翻面',() => {
+  const areas = {large:16,medium:8,small:4,square:8,slant:8};
+  for (const {rounds} of Object.values(tangramLevels)) {
+    assert.equal(rounds.length,3);
+    for (const {tiles} of rounds) {
+      const target = silhouette(tiles), placed = new Set();
+      assert.equal(target.size,tiles.reduce((sum,[shape]) => sum + areas[shape],0));
+      for (const [shape,x,y,turn,flip] of tiles) {
+        const pose = {x,y,turn,flip};
+        assert.ok(vertices(shape,pose).every(point => point.every(n => n >= 0 && n <= boardSize)));
+        const cells = tileCells(shape,pose);
+        assert.equal(placementError(cells,target,placed),null);
+        cells.forEach(cell => placed.add(cell));
+        assert.equal(placementError(cells,target,placed),'overlap');
+        assert.equal(placementError(tileCells(shape,{...pose,x:-2}),target,placed),'outside');
+      }
+    }
+  }
+  const {rounds:[square]} = tangramLevels.hard;
+  assert.equal((traceSilhouette(silhouette(square.tiles)).match(/M/g) ?? []).length,16);
+  const flipped = tileCells('slant',{x:0,y:0,flip:true});
+  assert.ok([0,1,2,3].every(turn => tileCells('slant',{x:0,y:0,turn}).join() !== flipped.join()));
+});
 
 test('抄录检查精确比较大小写、空格和标点，并定位第一个错误',() => {
   assert.deepEqual(typingProgress('I ran.','I '),{prefix:2,error:false,done:false});
