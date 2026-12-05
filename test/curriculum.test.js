@@ -71,6 +71,21 @@ test('一年级道德与法治、科学与美术包含至少百题，按教材�
   }
 });
 
+test('低年级音乐和体育题库包含至少百题，覆盖乐理、技能和规则',async () => {
+  const samples = [
+    [1,'music','节奏密码·音符与休止符','简谱里写着数字 0','休止'],
+    [1,'pe','跳跃与落地','脚落到垫上时膝盖自然弯曲','屈膝缓冲'],
+    [2,'pe','初识奥运','奥林匹克旗的主要图案','五个互相套连的环'],
+  ];
+  for (const [grade,subject,topic,clue,answer] of samples) {
+    const {items,units} = await loadCurriculum(grade,subject);
+    assert.ok(items.length >= 100,grade + '.' + subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt.endsWith('：' + clue))?.answer,answer);
+  }
+});
+
 test('初高中物理、化学题库包含多个计算主题与正确的数值和单位',async () => {
   for (const [subject,start] of [['physics',8],['chemistry',9]]) {
     for (let grade = start; grade <= 12; grade++) {
