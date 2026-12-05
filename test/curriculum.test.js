@@ -37,6 +37,21 @@ test('12 个年级的每个学科都有可答题库，并兼容所有玩法',asy
   await assert.rejects(loadCurriculum(2,'word'),/学科/);
 });
 
+test('抽检后的消费情境、古诗、地理和法律题保留准确答案及解析',async () => {
+  for (const [grade,subject,prompt,answer,reason] of [
+    [4,'civics','包装标明的保质期','查看生产日期和保质期','生产日期'],
+    [4,'chinese','洛阳亲友如相问','亲友所在的洛阳','不是这次送别的地点'],
+    [8,'geography','岷江等河流冲积','成都平原','冲积'],
+    [8,'civics','就国家机关工作人员的履职问题','依法行使监督权','第四十一条'],
+    [11,'chinese','其文“约”，其辞微','简约','文辞简练'],
+    [11,'politics','与愿担任监护人的人协商','意定监护','第三十三条'],
+  ]) {
+    const {items} = await loadCurriculum(grade,subject);
+    const item = items.find(q => q.prompt.includes(prompt) && q.answer === answer);
+    assert.ok(item?.explanation?.includes(reason),prompt);
+  }
+});
+
 test('二年级数学保留两位数加减并在后段加入表内乘除',async () => {
   const early = await loadCurriculum(2,'math',1);
   const middle = await loadCurriculum(2,'math',11);
