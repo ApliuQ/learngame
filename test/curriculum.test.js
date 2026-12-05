@@ -541,6 +541,20 @@ test('高二生物学和通用技术各有至少百题，涵盖稳态、生态�
   }
 });
 
+test('高二美术和艺术各有至少百题，涵盖绘画实践和跨学科创作',async () => {
+  const samples = [
+    ['art','绘画媒介','选最适合制作该效果的媒介或手法：需要保持薄涂的透明性，让白纸参与亮部表现','透明水彩'],
+    ['arts','声音与空间','选与听觉现象直接对应的物理或工程概念：硬墙多次反射使大厅的声音停止后仍有延续','混响'],
+  ];
+  for (const [subject,topic,prompt,answer] of samples) {
+    const {items,units} = await loadCurriculum(11,subject);
+    assert.ok(items.length >= 100,subject);
+    assert.equal(new Set(items.map(item => item.prompt)).size,items.length,subject);
+    assert.ok(units.includes(topic));
+    assert.equal(items.find(item => item.topic === topic && item.prompt === prompt)?.answer,answer);
+  }
+});
+
 test('高中信息技术按教材主题提供编码、数据结构和硬件采样练习',async () => {
   const samples = [
     [10,'数字化与编码','16'],
