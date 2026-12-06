@@ -2331,6 +2331,8 @@ async function check(name,[width,height,mobile],browser) {
       await use('[data-battle-restart]',controlMethod);
       await use('[data-battle-cancel]',controlMethod);
       assert.equal(await evaluate(() => document.querySelector('.battle-content').inert),true);
+      assert.ok(await evaluate(() => [...document.querySelectorAll('.prompt,.options,.numeric-pad')].every(node =>
+        getComputedStyle(node).visibility === 'hidden')));
       assert.equal(await evaluate(() => document.querySelector('.side-0 .prompt').textContent),pausedPrompt);
       await use('[data-battle-resume]',controlMethod);
       assert.equal(await evaluate(() => document.querySelector('.battle-content').inert),false);
@@ -2397,8 +2399,19 @@ async function check(name,[width,height,mobile],browser) {
         assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/4 分 · \+2（连击奖励）/);
       }
       if (mode === 'jump') {
-        assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/答对跳 2 步/);
-        assert.equal(await evaluate(() => Array.from(document.querySelector('.game-jump .game-field').children).findIndex(cell => cell.classList.contains('jump-landing'))),3);
+        const long = '.game-lane:first-child [data-jump=long]';
+        const short = '.game-lane:first-child [data-jump=short]';
+        await wait(buttonFor,0,true);
+        assert.match(await evaluate(selector => document.querySelector(selector).textContent,short),/短跳 \+1 · 裂台（错 −1 命）/);
+        await use(long,controlMethod);
+        await wait(() => document.querySelector('.game-jump .jump-landing')?.dataset.platform === 'bonus');
+        assert.ok(await perform(0,true,'keyboard'));
+        await wait(() => document.querySelector('.jump-status')?.textContent === '跳了 2 步 · 莲台补 1 命');
+        await wait(selector => document.querySelector(selector + '[aria-pressed=true]:not(:disabled)'),short);
+        await use(long,controlMethod);
+        await wait(() => document.querySelector('.game-lane:first-child [data-jump=long][aria-pressed=true]'));
+        assert.ok(await evaluate(() => [...document.querySelectorAll('.game-lane:first-child .jump-platform:not([hidden])')].every(cell =>
+          cell.getBoundingClientRect().width >= 24 && cell.getBoundingClientRect().height >= 32)));
       }
       if (mode === 'race') assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/答对前进 12%/);
       if (mode === 'runner') {
@@ -2441,6 +2454,8 @@ async function check(name,[width,height,mobile],browser) {
         await delay(725);
       }
       await wait(() => document.querySelector('.result-title h2')?.textContent);
+      if (mode === 'jump') assert.deepEqual(await evaluate(() => [...document.querySelectorAll('.stats:first-child dt')]
+        .slice(-2).map(node => node.textContent)),['跳跃步数','剩余命数']);
       if (mode === 'arena') assert.equal(await evaluate(() => window.arenaEndLabel),'按剩余生命判定');
       if (round === 0) {
         assert.match(await evaluate(() => {
@@ -2463,6 +2478,13 @@ async function check(name,[width,height,mobile],browser) {
       assert.ok(saved.wrong > 0);
       assert.equal(saved.entries,round + 1);
       assert.match(saved.card,new RegExp('最佳成绩：' + saved.best + '(?!\\d)'));
+      if (mode === 'jump' || mode === 'blitz') {
+        await use('.home-tools button:last-child','keyboard');
+        await wait(() => document.querySelector('dialog[open]'));
+        assert.equal(await evaluate(() => document.querySelector('dialog[open]').textContent.includes('计分玩法的局时')),mode === 'blitz');
+        await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});
+        await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape'});
+      }
       if (round === 0) {
         assert.match(await evaluate(() => {
           [...document.querySelectorAll('.home-actions button')].find(button =>

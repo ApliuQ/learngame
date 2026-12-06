@@ -2,7 +2,7 @@ import {Battle} from './engine.js';
 
 export const games = {
   arena:{name:'擂台对战',icon:'⚔️',rule:'连击、护盾与必杀技'},
-  jump:{name:'跳一跳',icon:'🐸',rule:'连对跳得更远，答错会掉一条命'},
+  jump:{name:'跳一跳',icon:'🐸',rule:'选短跳或冲刺再答题。莲台补命，裂台冲刺落地也掉命。先到第 12 步获胜。'},
   dig:{name:'挖宝藏',icon:'',rule:'数字只数上下左右的宝石。选地块，答对才挖；找齐三颗或 75 秒到时按宝石数结算。'},
   tug:{name:'拔河',icon:'🪢',rule:'答对拉绳，夺下胜利旗'},
   mole:{name:'打地鼠',icon:'🐹',rule:'在局时内点中正确的地鼠得分（默认 45 秒）'},
@@ -20,6 +20,9 @@ export const games = {
   defense:{name:'答题塔防',icon:'🏰',rule:'答对分配资源造塔或修城墙；错答先损塔，挡住五波获胜'},
 };
 export const warmupRules = {timePerQuestion:0,questionLimit:5,roundSeconds:20,speakInBattle:false};
+export const scoreRoundSeconds = {mole:45,blitz:30,balloon:30};
+export const jumpPlatform = step => step === 12 ? 'finish' : [3,8,11].includes(step) ? 'bonus' :
+  [2,6,10].includes(step) ? 'cracked' : 'solid';
 
 export const mazeRoute = [[0,0],[1,0],[1,1],[2,1],[3,1],[3,2],[2,2],[2,3],[3,3]];
 export const mazeBranch = [2,0];
@@ -47,7 +50,7 @@ export class SideGame extends Battle {
     this.mode = mode;
     this.target = {jump:12,dig:3,tug:5,race:100,shoot:6,maze:mazeRoute.length - 1,stack:8,fish:5,
       match:2,board:boardRoute.length - 1,snake:6,runner:12,defense:5}[mode] ?? 0;
-    const seconds = {mole:45,blitz:30,balloon:30}[mode];
+    const seconds = scoreRoundSeconds[mode];
     this.duration = mode === 'dig' ? 75000 : seconds ? (this.config.roundSeconds || seconds) * 1000 : 0;
     this.state = [0,1].map(() => ({progress:0,lives:3,opened:[]}));
     if (mode === 'snake') for (const state of this.state) Object.assign(state,{head:0,body:[0]});
@@ -114,8 +117,31 @@ export class SideGame extends Battle {
   }
   nextStride(side,combo = this.players[side].combo) {
     const {progress} = this.state[side];
-    const stride = this.mode === 'jump' ? Math.min(3,combo + 1) : 10 + 2 * Math.min(combo,5);
-    return Math.min(this.target - progress,stride);
+    return Math.min(this.target - progress,10 + 2 * Math.min(combo,5));
+  }
+  jumpPlan(side,choice = this.state[side].jumpChoice ?? 'short') {
+    const {progress} = this.state[side];
+    const steps = Math.min(this.target - progress,choice === 'short' ? 1 : jumpPlatform(progress + 3) === 'bonus' ? 3 : 2);
+    const platform = jumpPlatform(progress + steps);
+    return {steps,platform,miss:choice === 'long' ? 2 : 1,landingCost:choice === 'long' && platform === 'cracked' ? 1 : 0};
+  }
+  selectJump(side,choice) {
+    if (this.mode !== 'jump' || this.status !== 'fighting' || this.players[side].phase !== 'answering' ||
+        (side === 1 && this.bot) || !['short','long'].includes(choice)) return;
+    this.state[side].jumpChoice = choice;
+  }
+  deal(side,now) {
+    super.deal(side,now);
+    if (this.mode === 'dig' && side === 1 && this.bot) this.state[side].digChoice = this.digBotTarget(side);
+    if (this.mode !== 'jump') return;
+    const state = this.state[side];
+    state.jumpChoice = 'short';
+    if (side !== 1 || !this.bot) return;
+    const {steps,platform,landingCost} = this.jumpPlan(side,'long');
+    const trailing = state.progress < this.state[0].progress;
+    if (steps > 1 && state.lives > landingCost && (platform === 'finish' ||
+        (!landingCost && (state.lives >= 2 || platform === 'bonus') &&
+          this.bot.accuracy >= (trailing || platform === 'bonus' ? .5 : .75)))) state.jumpChoice = 'long';
   }
   digClue(side,index) {
     return [...this.state[side].gems].filter(cell => digAdjacent(index,cell)).length;
@@ -145,10 +171,6 @@ export class SideGame extends Battle {
     const ranked = candidates.filter(cell => counts.get(cell) > 0).sort((a,b) => counts.get(b) - counts.get(a));
     return ranked[Math.floor(this.rng() * Math.min(ranked.length,this.bot.accuracy >= .8 ? 1 : this.bot.accuracy >= .6 ? 2 : 3))] ??
       this.digTarget(side);
-  }
-  deal(side,now) {
-    super.deal(side,now);
-    if (this.mode === 'dig' && side === 1 && this.bot) this.state[side].digChoice = this.digBotTarget(side);
   }
   selectDig(side,cell) {
     if (this.mode !== 'dig' || this.status !== 'fighting' || this.players[side].phase !== 'answering' ||
@@ -199,7 +221,16 @@ export class SideGame extends Battle {
   }
   onCorrect(side) {
     const state = this.state[side], combo = this.players[side].combo;
-    if (this.mode === 'jump' || this.mode === 'race') state.progress += this.nextStride(side,combo - 1);
+    if (this.mode === 'race') state.progress += this.nextStride(side,combo - 1);
+    if (this.mode === 'jump') {
+      const {steps,platform,landingCost} = this.jumpPlan(side);
+      const bonus = platform === 'bonus' && state.lives < 3 ? 1 : 0;
+      state.progress += steps;
+      state.lives += bonus - landingCost;
+      state.jumpFeedback = '跳了 ' + steps + ' 步' + (bonus ? ' · 莲台补 1 命' :
+        landingCost ? ' · 裂台碎裂，失去 1 命' : '');
+      if (!state.lives) this.finish(1 - side);
+    }
     if (this.mode === 'dig') {
       const index = this.digTarget(side);
       state.opened.push(index);
@@ -279,7 +310,13 @@ export class SideGame extends Battle {
   }
   onMiss(side,timeout) {
     const state = this.state[side];
-    if ((this.mode === 'jump' || this.mode === 'maze') && --state.lives === 0) this.finish(1 - side);
+    if (this.mode === 'maze' && --state.lives === 0) this.finish(1 - side);
+    if (this.mode === 'jump') {
+      const lost = Math.min(state.lives,this.jumpPlan(side).miss);
+      state.lives -= lost;
+      state.jumpFeedback = (timeout ? '起跳超时' : '跳跃失败') + ' · 失去 ' + lost + ' 命';
+      if (!state.lives) this.finish(1 - side);
+    }
     if (this.mode === 'snake') {
       if (state.body.length > 1) state.body.pop();
       state.progress = state.body.length - 1;
@@ -310,6 +347,8 @@ export class SideGame extends Battle {
     const summary = super.summary();
     summary.players = summary.players.map((player,i) => ({...player,
       hp:['jump','maze'].includes(this.mode) ? Math.round(this.config.maxHp * this.state[i].lives / 3) : player.hp,
+      ...(['jump','maze','defense'].includes(this.mode) ? {lives:this.state[i].lives} : {}),
+      ...(this.mode === 'defense' ? {towers:this.state[i].towers} : {}),
       progress:this.mode === 'tug' ? Math.max(0,i === 0 ? -this.pull : this.pull) : this.state[i].progress}));
     return summary;
   }

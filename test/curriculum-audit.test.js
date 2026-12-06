@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFile} from 'node:fs/promises';
 import {auditCurriculum, auditQuestions} from '../scripts/audit-curriculum.mjs';
 import {loadCurriculum} from '../src/curriculum.js';
 
@@ -28,8 +29,10 @@ test('题库自检报告未提供解析和只含空白的解析',() => {
 });
 
 test('所有年级和学科的题库均通过质量自检',async () => {
-  const {issues} = await auditCurriculum();
+  const {banks,total,issues} = await auditCurriculum();
   assert.deepEqual(issues,[]);
+  const readme = await readFile(new URL('../README.md',import.meta.url),'utf8');
+  assert.ok(readme.includes(banks + ' 个题库、' + total.toLocaleString('en-US') + ' 题'),'README 题库统计已过期');
 });
 
 test('生成的计算题同时包含比答案小和大的数值干扰项',async () => {
