@@ -4,7 +4,7 @@ import {allLists, badges, dayKey, deleteList, exportLists, fundAtlas, getArenaSe
   importLists, parseWords, putArenaSession, putSettings, recordLearningBest, recordRewards, recordSolo, saveList, unlockHero, userLists} from './storage.js';
 import {play, setMuted, setVolume, speak, startMusic, stopMusic, stopSpeech, unlockAudio} from './audio.js';
 import {arenas, explainQuestion, mathFormats, practiceSummary, questionKey, usesNumbers} from './practice.js';
-import {boardEffect, boardRoute, games, SideGame, mazeBranch, mazeRoute, warmupRules} from './games.js';
+import {boardEffect, boardRoute, games, jumpPlatform, scoreRoundSeconds, SideGame, mazeBranch, mazeRoute, warmupRules} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
 import {portrait} from './portraits.js';
 
@@ -118,8 +118,8 @@ function questionSettings() {
       settings.config.questionLimit,value => config({questionLimit:Number(value)})),
     picker('每题限时',[[5,'5 秒'],[8,'8 秒'],[10,'10 秒'],[15,'15 秒'],[0,'不限时']],
       settings.config.timePerQuestion,value => config({timePerQuestion:Number(value)})),
-    picker('计分玩法的局时',[[0,'玩法默认'],...[20,30,45,60].map(n => [n,n + ' 秒'])],
-      settings.config.roundSeconds,value => config({roundSeconds:Number(value)})),
+    ...(Object.hasOwn(scoreRoundSeconds,game) ? [picker('计分玩法的局时',[[0,'玩法默认'],...[20,30,45,60].map(n => [n,n + ' 秒'])],
+      settings.config.roundSeconds,value => config({roundSeconds:Number(value)}))] : []),
   ];
 }
 function showSettings() {
@@ -279,7 +279,7 @@ function home(screen) {
   const learningTitle = el('h2',{tabindex:-1},'学习游戏');
   screen.append(el('div',{class:'home-tools'},toolbar()),
     el('div',{class:'home-decoration', 'aria-hidden':true},heroArt(heroes[0],true),heroArt(heroes[15],true)),
-    el('section',{class:'home-body'},el('p',{class:'eyebrow'},'LEARNING ARENA'),
+    el('section',{class:'home-body'},
       el('h1',null,'学习擂台'),
       el('p',{class:'tagline'},'按年级和学科选题，再选想玩的游戏'),
       el('div',{class:'actions center'},
@@ -847,6 +847,7 @@ function gameBoard(match,engine) {
     board:{steady:'稳路 · 2–4 格',fast:'快线 · 1 或 6 格'}};
   const resourceLabels = {snake:{up:'↑ 上',right:'→ 右',down:'↓ 下',left:'← 左'},
     defense:{tower:'造塔',repair:'修城墙'}};
+  const platformLabels = {solid:'石台',bonus:'莲台',cracked:'裂台',finish:'终点'};
   const scenes = engine.state.map((state,i) => {
     const detail = el('span',{class:'game-progress'});
     const manual = !match.bot || i === 0;
@@ -854,7 +855,7 @@ function gameBoard(match,engine) {
       'aria-hidden':mode !== 'dig' || !manual ? true : null});
     const cells = mode === 'dig' ? Array.from({length:12},(_,cell) => manual ?
       button('？',() => engine.selectDig(i,cell)) : el('span')) :
-      mode === 'jump' ? Array.from({length:13},() => el('span',null,'▰')) :
+      mode === 'jump' ? Array.from({length:4},() => el('span',{class:'jump-platform'},el('small'))) :
       mode === 'maze' || mode === 'snake' ? Array.from({length:16},() => el('span')) :
       mode === 'runner' ? Array.from({length:engine.target + 1},(_,i) => el('span',null,i === engine.target ? '旗' :
         i === 0 ? '始' : i % 4 === 0 ? '★' : '▴')) :
@@ -863,6 +864,9 @@ function gameBoard(match,engine) {
       },i === 0 ? '始' : i === engine.target ? '终' : boardEffect(i) ? '+1' : i)) :
       Object.hasOwn(totals,mode) ? Array.from({length:engine.target},() => el('span')) : [];
     const marker = el('span',{class:'game-marker'},mode === 'jump' ? '🐸' : '🏎️');
+    const jumpControls = mode === 'jump' && manual ? ['short','long'].map(choice =>
+      button('',() => engine.selectJump(i,choice),{'data-jump':choice})) : [];
+    const jumpStatus = mode === 'jump' ? el('small',{class:'jump-status',role:'status'}) : null;
     const stackGuide = mode === 'stack' ? el('strong',{class:'stack-guide'}) : null;
     const stackChoices = mode === 'stack' && manual ? ['左','中','右'].map((name,j) =>
       button(name,() => engine.selectStack(i,j - 1),{'aria-label':'方块落在' + name + '侧'})) : [];
@@ -873,10 +877,12 @@ function gameBoard(match,engine) {
       button(label,() => engine.selectResource(i,choice),{'data-resource':choice})) : [];
     const resourceGuide = Object.hasOwn(resourceLabels,mode) ? el('small',{class:'resource-guide'}) : null;
     for (const cell of cells) field.append(cell);
-    if (mode === 'jump' || mode === 'race') field.append(marker);
+    if (mode === 'race') field.append(marker);
     return {state,detail,field,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons,resourceButtons,resourceGuide,
+      jumpControls,jumpStatus,
       panel:el('div',{class:'game-lane'},
-      el('strong',null,match.names[i]),detail,mode === 'tug' || engine.duration ? null : field,stackGuide,
+      el('strong',null,match.names[i]),detail,mode === 'tug' || engine.duration ? null : field,
+      jumpControls.length ? el('div',{class:'jump-controls'},jumpControls) : null,jumpStatus,stackGuide,
       stackChoices.length ? el('div',{class:'stack-choices'},stackChoices) : null,fork,resourceGuide,
       resourceButtons.length ? el('div',{class:'resource-actions'},resourceButtons) : null)};
   });
@@ -905,15 +911,15 @@ function gameBoard(match,engine) {
       rope.classList.toggle('rope-highlight',point || engine.tugReversal);
       if (ropeStatus.textContent !== text) ropeStatus.textContent = text;
     }
-    for (const [i,{state,detail,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons,resourceButtons,resourceGuide}] of scenes.entries()) {
+    for (const [i,{state,detail,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons,resourceButtons,resourceGuide,
+      jumpControls,jumpStatus}] of scenes.entries()) {
       const {progress,lives,opened} = state;
       const {phase,feedback} = engine.players[i];
       detail.textContent = mode === 'snake' ? (progress + 1) + ' / ' + (engine.target + 1) + ' 节' :
         mode === 'defense' ? '已守住 ' + progress + ' / ' + engine.target + ' 波 · 塔 ' + state.towers + ' · 城墙 ' + lives + ' / 3' :
         mode === 'balloon' ? progress + ' 分' + (engine.players[i].feedback?.correct ?
           engine.players[i].combo >= 3 ? ' · +2（连击奖励）' : ' · +1（答对）' : '') :
-        mode === 'jump' ? progress + ' / 12 步 · ' + lives + ' 条命' +
-          (progress < engine.target && lives ? ' · 答对跳 ' + engine.nextStride(i) + ' 步' : '') :
+        mode === 'jump' ? progress + ' / ' + engine.target + ' 步 · ' + lives + ' 条命' :
         mode === 'maze' ? progress + ' / ' + engine.target + ' 路口 · 剩余 ' + lives + ' 次机会' +
           (progress === 2 && state.mazeRoute === 'map' ? ' · 地图排除一项' : '') :
         mode === 'runner' ? progress + ' / ' + engine.target + ' 格' +
@@ -1009,12 +1015,34 @@ function gameBoard(match,engine) {
       } else if (Object.hasOwn(totals,mode)) {
         for (const [index,cell] of cells.entries()) cell.classList.toggle('scored',index < progress);
       }
-      if (mode === 'jump' || mode === 'race') {
-        marker.style.setProperty('--position',(progress / engine.target * 100) + '%');
-        if (mode === 'jump') for (const [index,cell] of cells.entries()) {
-          cell.classList.toggle('jump-landing',lives > 0 && index > progress && index === progress + engine.nextStride(i));
+      if (mode === 'jump') {
+        const canJump = phase === 'answering' && engine.status === 'fighting';
+        const plan = engine.jumpPlan(i);
+        for (const [offset,cell] of cells.entries()) {
+          const step = progress + offset, platform = jumpPlatform(step);
+          cell.hidden = step > engine.target;
+          cell.dataset.platform = platform;
+          cell.classList.toggle('jump-landing',canJump && offset === plan.steps);
+          const label = step === 0 ? '起点' : platformLabels[platform];
+          const text = step + ' · ' + label;
+          if (cell.firstElementChild.textContent !== text) cell.firstElementChild.textContent = text;
         }
-        if (mode === 'race') marker.classList.toggle('race-boost',engine.players[i].combo >= 2);
+        if (marker.parentElement !== cells[0]) cells[0].append(marker);
+        for (const btn of jumpControls) {
+          const choice = btn.dataset.jump, {steps,platform,miss,landingCost} = engine.jumpPlan(i,choice);
+          const text = (choice === 'short' ? '短跳' : '冲刺') + ' +' + steps + ' · ' + platformLabels[platform] +
+            '（错 −' + miss + ' 命' + (landingCost ? '，落地 −1 命' : platform === 'bonus' ? '，落地补命' : '') + '）';
+          if (btn.textContent !== text) btn.textContent = text;
+          btn.disabled = !canJump || !steps;
+          btn.setAttribute('aria-pressed',(state.jumpChoice ?? 'short') === choice);
+        }
+        const text = feedback ? state.jumpFeedback : canJump ?
+          (state.jumpChoice === 'long' ? '冲刺' : '短跳') + '落点：第 ' + (progress + plan.steps) + ' 步 · ' + platformLabels[plan.platform] : '';
+        if (jumpStatus.textContent !== text) jumpStatus.textContent = text;
+      }
+      if (mode === 'race') {
+        marker.style.setProperty('--position',(progress / engine.target * 100) + '%');
+        marker.classList.toggle('race-boost',engine.players[i].combo >= 2);
       }
       if (mode === 'dig') for (const [index,cell] of cells.entries()) {
         const dug = opened.includes(index), gem = dug && engine.gems.has(index);
@@ -1037,7 +1065,8 @@ function gameBoard(match,engine) {
   function animate(event) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const {marker,field,cells,state} = scenes[event.side];
-    if (mode === 'jump') {
+    if (mode === 'jump' && ['correct','wrong','timeout'].includes(event.type)) {
+      render(engine.now);
       marker.animate([{translate:'0 0'},{translate:'0 ' + (event.type === 'correct' ? '-1.25rem' : '1rem')},{translate:'0 0'}],{duration:350});
     } else if (mode === 'stack' && (event.type !== 'correct' || !state.stackStable)) {
       field.animate([{rotate:'0deg'},{rotate:'-5deg'},{rotate:'5deg'},{rotate:'0deg'}],{duration:320});
@@ -1116,7 +1145,7 @@ function battle(screen) {
       button('继续',pause,{class:'primary','data-battle-resume':''});
     overlay.replaceChildren(el('section',{class:'panel pause',role:'dialog','aria-modal':'true',
       'aria-label':confirm ? '确认重开' : '对战暂停'},
-    el('p',{class:'eyebrow'},'BATTLE PAUSED'),el('h2',null,confirm ? '确认重开本局？' : '对战暂停'),
+    el('h2',null,confirm ? '确认重开本局？' : '对战暂停'),
     confirm ? el('p',null,'本局进度会清除，已保存的成绩不受影响。') : null,
     el('div',{class:'actions center'},primary,
       confirm ? button('取消',() => drawPause(),{'data-battle-cancel':''}) :
@@ -1333,7 +1362,7 @@ function battle(screen) {
     if (engine.status === 'ko' && !koTimer) {
       render(engine.now);
       stopMusic();
-      play('victory');
+      if (engine.winner === 0 && match.kind !== 'human' && match.kind !== 'warmup') play('victory');
       overlay.hidden = false;
       overlay.replaceChildren(el('strong',{class:'countdown ko'},mini ? '结束！' : 'K.O.'));
       koTimer = setTimeout(() => {
@@ -1419,20 +1448,29 @@ function result(screen) {
   const stars = campaign ? earnedStars(summary,match.config.maxHp) : 0;
   const title = match.kind === 'warmup' ? '热身完成' :
     summary.winner === null ? '平局' : match.kind === 'human' ? match.names[summary.winner] + ' 获胜' : won ? '你赢了' : '惜败';
+  const metric = {jump:'跳跃步数',dig:'找到宝石',tug:'拉旗格数',mole:'命中次数',race:'赛程进度',shoot:'击落数',
+    maze:'通过路口',stack:'叠塔层数',fish:'钓鱼条数',blitz:'得分',match:'配对组数',board:'前进格数',
+    balloon:'得分',snake:'蛇身节数',runner:'前进格数',defense:'守住波数'};
   const stats = player => [
     ['答对',player.correct],['答错',player.wrong],['超时',player.timeouts],['正确率',pct(player.accuracy)],
-    ['最高连击',player.best],...(game === 'arena' ? [['总伤害',player.damage],['剩余生命',player.hp]] : [['玩法成绩',player.progress]]),
+    ['最高连击',player.best],...(game === 'arena' ? [['总伤害',player.damage],['剩余生命',player.hp]] :
+      [[metric[game],game === 'race' ? player.progress + '%' : game === 'snake' ? player.progress + 1 : player.progress]]),
+    ...(['jump','maze'].includes(game) ? [[game === 'jump' ? '剩余命数' : '剩余机会',
+      player.lives ?? Math.round(player.hp * 3 / match.config.maxHp)]] : []),
+    ...(game === 'defense' && player.lives != null ? [['剩余城墙',player.lives],['防御塔',player.towers]] : []),
   ];
   const review = player => {
     const recovered = new Set(player.recovered.map(questionKey));
     return el('div',{class:'word-preview'},player.missed.length ? player.missed.map(word =>
-      reviewRow(word,recovered.has(questionKey(word)) ? ' · 已答对' : '')) : '全对，太强了！');
+      reviewRow(word,recovered.has(questionKey(word)) ? ' · 已答对' : '')) :
+      !(player.correct + player.wrong) ? (player.timeouts ? '本局没有完成作答。' : '本局未作答。') :
+        player.accuracy === 1 ? '全对，太强了！' : '没有错题可回顾。');
   };
   const cards = summary.players.map((player,i) => el('section',{class:'panel stats'},
     heroArt(match.heroes[i]),el('h2',null,match.names[i]),el('dl',null,stats(player).map(([label,val]) =>
       el('div',null,el('dt',null,label),el('dd',null,val)))),el('h3',null,match.isWord ? '这局错的词' : '这局的错题'),review(player)));
   screen.append(header(match.name + ' · ' + games[game].name + '结果',() => returnHomeAfterMatch(match)),
-    el('div',{class:'result-title'},el('p',{class:'eyebrow'},'BATTLE RESULT'),el('h2',null,title),
+    el('div',{class:'result-title'},el('h2',null,title),
     campaign ? el('p',{class:'stars'},'★'.repeat(stars) + '☆'.repeat(3 - stars)) : null,
     match.kind === 'warmup' ? el('p',{class:'muted'},'热身不计正式成绩或奖励。') :
       el('p',{class:'game-best'},'获得 ⭐ ' + rewards.stars + ' 星 · 🪙 ' + rewards.coins + ' 金币',

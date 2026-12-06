@@ -15,21 +15,57 @@ const play = (engine,side,now,correct = true) => {
   engine.tick(now);
 };
 
-test('跳一跳用连击增加步长，答错掉命并记录错题',() => {
+test('跳一跳短跳保命，冲刺莲台补命，落在裂台即使答对也掉命',() => {
   const jumping = game('jump');
-  assert.equal(jumping.nextStride(0),1);
+  assert.deepEqual(jumping.jumpPlan(0),{steps:1,platform:'solid',miss:1,landingCost:0});
+  jumping.selectJump(0,'long');
+  play(jumping,0,150,false);
+  assert.equal(jumping.state[0].lives,1);
+  assert.equal(jumping.state[0].progress,0);
+  assert.equal(jumping.jumpPlan(0).steps,1);
+  jumping.selectJump(0,'long');
   play(jumping,0,200);
-  assert.equal(jumping.nextStride(0),2);
-  play(jumping,0,300);
   assert.equal(jumping.state[0].progress,3);
-  assert.equal(jumping.nextStride(0),3);
-  play(jumping,0,400,false);
-  assert.equal(jumping.nextStride(0),1);
+  assert.equal(jumping.state[0].lives,2);
+  play(jumping,0,300);
+  assert.equal(jumping.state[0].progress,4);
+  assert.equal(jumping.jumpPlan(0,'long').landingCost,1);
+  jumping.selectJump(0,'long');
+  play(jumping,0,400);
+  assert.equal(jumping.state[0].progress,6);
+  assert.equal(jumping.state[0].lives,1);
   play(jumping,0,500,false);
-  play(jumping,0,600,false);
-  assert.equal(jumping.state[0].lives,0);
+  assert.equal(jumping.summary().players[0].lives,0);
   assert.equal(jumping.summary().winner,1);
-  assert.equal(jumping.summary().players[0].missed.length,3);
+  assert.equal(jumping.summary().players[0].wrong,2);
+  assert.ok(jumping.summary().players[0].missed.length);
+});
+
+test('跳一跳电脑会按把握选莲台，但不冲刺到裂台',() => {
+  for (const [accuracy,choice] of [[.45,'short'],[.85,'long']]) {
+    const bot = {accuracy,minMs:1000,maxMs:1000};
+    const jumping = new SideGame(words,{timePerQuestion:0,feedbackMs:0},bot,'jump',() => .5);
+    jumping.start(100);
+    assert.equal(jumping.state[1].jumpChoice,choice);
+    jumping.state[1].progress = 4;
+    jumping.deal(1,200);
+    assert.equal(jumping.state[1].jumpChoice,'short');
+  }
+});
+
+test('跳一跳冲刺超时扣两命，抵达终点不越界',() => {
+  const jumping = new SideGame(words,{timePerQuestion:5,feedbackMs:0},null,'jump',() => .5);
+  jumping.start(100);
+  jumping.selectJump(0,'long');
+  jumping.tick(5100);
+  assert.equal(jumping.state[0].lives,1);
+  assert.equal(jumping.players[0].timeouts,1);
+  jumping.tick(5101);
+  jumping.state[0].progress = 11;
+  jumping.selectJump(0,'short');
+  play(jumping,0,5102);
+  assert.equal(jumping.summary().players[0].progress,12);
+  assert.equal(jumping.summary().winner,0);
 });
 
 test('挖宝藏每次答对只挖一格，找到三颗宝石才获胜',() => {
