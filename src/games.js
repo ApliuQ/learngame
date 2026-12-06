@@ -102,17 +102,20 @@ export class SideGame extends Battle {
       for (let attempt = 0; attempt < 12 && pairs.length < 4; attempt++) {
         const question = super.nextQuestion(side);
         const answer = question.options[question.answer];
-        if (prompts.has(question.prompt) || answers.has(answer)) continue;
-        prompts.add(question.prompt);
-        answers.add(answer);
-        pairs.push({...question,label:answer});
+        const image = question.optionImages?.[question.answer];
+        const promptKey = question.promptImage?.id ?? question.prompt;
+        const answerKey = image?.id ?? answer;
+        if (prompts.has(promptKey) || answers.has(answerKey)) continue;
+        prompts.add(promptKey);
+        answers.add(answerKey);
+        pairs.push({...question,label:answer,image});
       }
       state.pairs = pairs;
       state.pairOrder = shuffle(pairs.length,this.rng);
       state.pairIndex = 0;
     }
     const {pairs,pairOrder,pairIndex} = state;
-    return {...pairs[pairIndex],options:pairOrder.map(i => pairs[i].label),
+    return {...pairs[pairIndex],options:pairOrder.map(i => pairs[i].label),optionImages:pairOrder.map(i => pairs[i].image),
       answer:pairOrder.indexOf(pairIndex),available:pairOrder.flatMap((i,j) => i >= pairIndex ? [j] : [])};
   }
   nextStride(side,combo = this.players[side].combo) {

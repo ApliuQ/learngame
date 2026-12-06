@@ -49,11 +49,14 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const arenaReviewOnly = only === 'arena-review';
 const sceneLabelsOnly = only === 'scene-labels';
+const pictureOnly = only === 'word-picture';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || poetryOnly || listeningOnly || strokeOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || arenaReviewOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || poetryOnly || listeningOnly || strokeOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || arenaReviewOnly || sceneLabelsOnly || pictureOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
-  phone:[learningControlsOnly || poetryOnly || listeningOnly || strokeOnly ? 320 : 390,learningControlsOnly || poetryOnly || listeningOnly || strokeOnly ? 640 : 844,true],tablet:[1024,768,true],desktop:[1440,900,false],
+  phone:[learningControlsOnly || poetryOnly || listeningOnly || strokeOnly || pictureOnly ? 320 : 390,
+    learningControlsOnly || poetryOnly || listeningOnly || strokeOnly || pictureOnly ? 640 : 844,true],
+  tablet:[1024,768,true],desktop:[1440,900,false],
   ...(homeNavOnly ? {compact:[320,640,true]} : {}),
 };
 const learningMethod = (name,override) => override ?? (name === 'desktop' ? 'keyboard' : 'touch');
@@ -205,6 +208,77 @@ async function checkClassroom(name,cdp) {
   await use('[data-classroom-start]',method);
   assert.equal(await evaluate(heading),'一队 作答 · 第 1 / 12 题');
   console.log(name + ' · classroom：选单元、四队轮流、触控、键盘、截图、暂停、重开、并列结算、返回和少量题库正常');
+}
+
+async function checkWordPictures(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const args = '?grade=3&subject=word&unit=' + encodeURIComponent('Our animal friends');
+  for (const [screen,selector] of [['battle','.side-0'],['classroom','.classroom-content']]) {
+    for (const [random,type] of [[.1,'pic2en'],[.9,'en2pic']]) {
+      const {identifier} = await send('Page.addScriptToEvaluateOnNewDocument',{source:`Math.random = () => ${random}`});
+      const route = screen === 'battle' ? 'setup' + args + '&step=heroes&kind=human' : screen + args;
+      await send('Page.navigate',{url:origin + '/?picture-check=' + type + '#' + route});
+      await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+      const launch = screen === 'classroom' ? '[data-classroom-start]' : '.screen-setup > .actions .primary';
+      await wait(launch => document.querySelector(launch + ':not(:disabled)'),launch);
+      await use(launch,method);
+      const prompt = selector + ' :is(.prompt,.classroom-prompt)';
+      const options = selector + ' .options button:not(:disabled)';
+      const animals = {cat:'猫',dog:'狗',fish:'鱼',bird:'鸟',rabbit:'兔子',duck:'鸭',bear:'熊',monkey:'猴子'};
+      let found = false;
+      for (let turn = 0; turn < 5 && !found; turn++) {
+        await wait(options => document.querySelectorAll(options).length === 4,options);
+        const choice = await evaluate((prompt,options,animals,type,screen) => {
+          const node = document.querySelector(prompt);
+          const buttons = [...document.querySelectorAll(options)];
+          const fromPicture = type === 'pic2en';
+          const images = document.querySelectorAll(fromPicture ? prompt + ' img' : options + ' img');
+          if (images.length !== (fromPicture ? 1 : 4)) {
+            if (images.length) throw Error('图片数错误：' + images.length);
+            return null;
+          }
+          const expected = fromPicture ? Object.keys(animals).find(word => animals[word] === images[0].alt)
+            : animals[node.textContent.trim()];
+          const index = buttons.findIndex(button => (fromPicture ?
+            button.textContent.replace(screen === 'classroom' ? /^[ASDF] · / : /^$/,'').trim() :
+            button.querySelector('img').alt) === expected);
+          if (index < 0) throw Error('图文选项不匹配');
+          return index;
+        },prompt,options,animals,type,screen);
+        if (choice !== null) {
+          await wait((prompt,options) => {
+            const images = [...document.querySelectorAll(prompt + ' img,' + options + ' img')];
+            return images.every(img => img.complete && img.naturalWidth && img.getBoundingClientRect().width >= 30);
+          },prompt,options);
+          assert.ok(await evaluate(options => {
+            return document.documentElement.scrollWidth <= innerWidth &&
+              [...document.querySelectorAll(options)].every(button => button.getBoundingClientRect().bottom <= innerHeight);
+          },options),screen + ' · ' + type + ' 首屏');
+          const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+          await writeFile(resolve(output,screen + '-' + type + '-' + name + '.png'),Buffer.from(data,'base64'));
+          if (screen === 'classroom' || method === 'touch') await use(options + ':nth-child(' + (choice + 1) + ')',method);
+          else {
+            const key = 'asdf'[choice], code = 'Key' + key.toUpperCase();
+            await send('Input.dispatchKeyEvent',{type:'keyDown',key,code});
+            await send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
+          }
+          const feedback = await wait(screen => document.querySelector(screen === 'classroom' ?
+            '.classroom-feedback' : '.side-0 .feedback')?.textContent,screen);
+          assert.match(feedback,screen === 'classroom' ? /^答对/ : /^已提交/);
+          if (screen === 'battle') await wait(() => document.querySelector('.arena-art .art-burst b')?.textContent.startsWith('−'));
+          found = true;
+        } else {
+          await use(options,method);
+          if (screen === 'classroom') await use('.classroom-content .primary',method);
+          else await wait(options => !document.querySelector(options),options);
+        }
+      }
+      assert.ok(found,screen + ' · ' + type);
+    }
+  }
+  console.log(name + ' · word-picture：擂台与课堂两种图片题加载、首屏和作答正常');
 }
 
 async function checkTwentyFour(name,cdp) {
@@ -2333,6 +2407,10 @@ async function check(name,[width,height,mobile],browser) {
     if (arenaEdgesOnly) {
       mode = 'arena-edges';
       await checkArenaEdges(cdp,browser,browserContextId,targetId);
+    }
+    if (pictureOnly) {
+      mode = 'word-picture';
+      await checkWordPictures(name,cdp);
     }
     if (arenaRecoveryOnly) {
       mode = 'arena-recovery';

@@ -7,6 +7,7 @@ import {arenas, explainQuestion, mathFormats, practiceSummary, questionKey, uses
 import {boardEffect, boardRoute, games, jumpPlatform, scoreRoundSeconds, SideGame, mazeBranch, mazeRoute, warmupRules} from './games.js';
 import {curriculumKey, gradeLabel, gradeStages, gradeSubjects, loadCurriculum, loadGrade, subjects, validCurriculum} from './curriculum.js';
 import {portrait} from './portraits.js';
+import {arenaArt} from './arena-art.js';
 
 const app = document.getElementById('app');
 let settings = getSettings(), dispose = () => {}, route = '', draftDirty = false, arena = 'word', game = 'arena';
@@ -64,6 +65,10 @@ function el(tag, attributes, ...children) {
 }
 function button(label, action, options = {}) {
   return el('button',{type:'button',onclick:event => {play('tap'); action(event);},...options},label);
+}
+function questionImage(image,text) {
+  return image ? el('img',{class:'question-image',src:'./src/pictures/' + image.id + '.svg',
+    width:64,height:64,alt:image.alt}) : text;
 }
 function field(label, control) {
   return el('label',{class:'field'},el('span',null,label),control);
@@ -508,11 +513,13 @@ function classroom(screen) {
         return;
       }
       const answers = question.options.map((option,i) => button(
-        [el('span',{'aria-hidden':'true'},'ASDF'[i] + ' · '),option],
+        [el('span',{'aria-hidden':'true'},'ASDF'[i] + ' · '),questionImage(question.optionImages?.[i],option)],
         () => answer(i),{disabled:!!feedback,class:feedback && i === question.answer ? 'correct' :
           feedback?.choice === i ? 'incorrect' : null}));
       const next = feedback ? button(turn + 1 === limit ? '查看成绩' : '下一队',() => {round.advance(); drawRound();},{class:'primary'}) : null;
-      body.replaceChildren(active,scoresNode,el('p',{class:'classroom-prompt'},question.prompt),
+      const pictureInstruction = question.promptImage ? '看图选词' : question.optionImages ? '看词选图' : null;
+      body.replaceChildren(active,scoresNode,pictureInstruction ? el('small',null,pictureInstruction) : null,
+        el('p',{class:'classroom-prompt'},questionImage(question.promptImage,question.prompt)),
         el('div',{class:'options classroom-options'},answers));
       if (feedback) body.append(el('p',{class:'classroom-feedback',role:'status'},
         feedback.correct ? '答对！' : '正确答案：' + question.options[question.answer],el('small',null,explainQuestion(question))),next);
@@ -1213,6 +1220,7 @@ function battle(screen) {
   const sceneChoices = ['shoot','mole','balloon','fish','maze'].includes(match.game);
   if (sceneChoices) screen.classList.add('scene-duel');
   const scene = mini ? gameBoard(match,engine) : null;
+  const art = arenaArt(match.game);
   const {config:rules} = match;
   const {maxHp,superCharge} = rules;
   const overlay = el('div',{class:'battle-overlay'});
@@ -1299,7 +1307,7 @@ function battle(screen) {
     const guide = el('small',null,computer ? '电脑自动答题' : '');
     const superMove = button('必杀技',() => playEvent(engine.super(side,performance.now())),{class:'super',disabled:true});
     const panel = el('section',{class:'fighter side-' + side,style:'--hero:' + hero.color,hidden:turns && side !== engine.turn},
-      el('div',{class:'fighter-header'},mini ? art : null,el('div',{class:'fighter-meta'},
+      el('div',{class:'fighter-header'},art,el('div',{class:'fighter-meta'},
         el('h2',null,match.names[side]),el('span',null,hero.name),mini ? null : el('div',{class:'hp',role:'meter','aria-label':'生命值','aria-valuemin':0,'aria-valuemax':maxHp},hp,hpLabel),
         el('div',{class:'fighter-tags'},mini ? null : shield,combo))),
       el('section',{class:'question'},el('div',{class:'question-meta'},retry,clock),prompt,choices,keypad,feedback,runnerMove),
@@ -1311,7 +1319,7 @@ function battle(screen) {
     timedDuel ? scene.compactClock : null,
     el('div',{class:'battle-topic'},el('strong',null,match.name),el('span',{class:'muted'},
       ' · ' + match.topic + ' · ' + (match.isWord ? modeLabels[rules.mode] :
-        numberFormat() ? mathFormats[rules.mathFormat] : '四选一'))),
+        numberFormat() ? mathFormats[rules.mathFormat] : subject === 'word' && grade ? '识词 · 看图与文字' : '四选一'))),
     toolbar());
   const turnStatus = el('strong',{'aria-live':'polite'});
   const turnHp = el('span');
@@ -1327,9 +1335,11 @@ function battle(screen) {
       '轮到你时，用 A S D F 或点选项作答。') + '看完反馈后点交接。' :
     (rules.mathFormat === 'number' ? '玩家一用数字键，玩家二用小键盘；都可点屏幕数字键。' :
       '点选项即可作答；键盘：玩家一 A S D F，玩家二 J K L ;。')) : null;
-  const arenaStage = !mini ? el('section',{class:'game-board arena-stage','aria-label':'擂台场景'},
-    sides.map(({art},i) => el('div',{class:'arena-contender'},art,el('strong',null,match.names[i]))),
-    el('span',{class:'arena-versus','aria-hidden':true},'对决')) : null;
+  const arenaStage = !mini ? el('section',{class:'game-board illustrated-stage','aria-label':'擂台场景'},art.stage) : null;
+  if (mini && art) {
+    scene.board.classList.add('illustrated-stage');
+    scene.board.querySelector('.game-heading').after(art.stage);
+  }
   const fight = el('div',{class:'battle-content'},scene?.board ?? arenaStage,
     turns ? el('div',{class:'turn-status'},turnStatus,turnHp) : null,help,
     timedDuel ? el('p',{class:'narrow-duel-tip'},'长题可横屏并排作答。') : null,
@@ -1339,6 +1349,7 @@ function battle(screen) {
   if (!mini) screen.append(notice);
   screen.append(fight,overlay);
   function render(now) {
+    art?.update(engine);
     scene?.render(now);
     if (turns) {
       const activeName = '当前：' + match.names[engine.turn];
@@ -1371,14 +1382,15 @@ function battle(screen) {
           ui.prompt.replaceChildren(...pairs.map((pair,j) => el('span',{
             class:j === pairIndex ? 'pair-active' : '',hidden:j < pairIndex,
             'aria-current':j === pairIndex ? 'true' : null,
-          },pair.prompt)));
-        } else ui.prompt.textContent = q.prompt;
+          },questionImage(pair.promptImage,pair.prompt))));
+        } else ui.prompt.replaceChildren(questionImage(q.promptImage,q.prompt));
         ui.prompt.classList.toggle('picture',q.mode === 'pic2en');
         const isMath = q.word.kind === 'math';
         const isSubject = q.word.kind === 'subject';
         ui.prompt.classList.toggle('math-prompt',isMath);
         ui.prompt.classList.toggle('subject-prompt',isSubject);
-        ui.retry.textContent = q.retry ? (isMath || isSubject ? '错题再挑战' : '错词再挑战') :
+        ui.retry.textContent = q.promptImage ? '看图选词' : q.optionImages?.some(Boolean) ?
+          (game === 'match' ? '图文配对' : '看词选图') : q.retry ? (isMath || isSubject ? '错题再挑战' : '错词再挑战') :
           isSubject ? (match.arena === 'grade2' ? subjects[q.word.subject] + ' · ' : '') + q.word.topic :
           q.word.topic || (match.arena === 'grade2' ? (isMath ? (q.word.operation === '×' ? '乘法口诀' : '加减法') : '英语') : '');
         ui.choices.hidden = numeric;
@@ -1394,9 +1406,11 @@ function battle(screen) {
         const longChoices = sceneChoices && isSubject && q.options.some(option => option.length > 12);
         ui.panel.classList.toggle('long-choices',longChoices);
         for (const [j,option] of ui.options.entries()) {
-          if (sceneChoices) option.replaceChildren(el('span',{class:'scene-option-label'},q.options[j]));
-          else option.textContent = q.options[j];
-          option.className = q.mode === 'en2pic' ? 'picture' : isSubject ? 'subject-option' : '';
+          const content = questionImage(q.optionImages?.[j],q.options[j]);
+          if (sceneChoices) option.replaceChildren(el('span',{class:'scene-option-label'},content));
+          else option.replaceChildren(content ?? '');
+          option.className = q.optionImages?.[j] || (!q.word.vocabulary && q.mode === 'en2pic') ?
+            'picture' : isSubject ? 'subject-option' : '';
           option.hidden = !!q.available && !q.available.includes(j);
           if (directions) {
             option.dataset.direction = directions[j];
@@ -1442,6 +1456,7 @@ function battle(screen) {
   }
   function playEvent(event) {
     if (!event) return;
+    art?.effect(event,engine);
     scene?.animate(event);
     play(event.type);
     if (event.shield) play('shield');
@@ -1463,6 +1478,7 @@ function battle(screen) {
     if (notice.textContent && !reduced) notice.animate([{opacity:1},{opacity:0}],{duration:640,fill:'forwards'});
     if (engine.status === 'ko' && !koTimer) {
       render(engine.now);
+      art?.finish(engine.winner);
       stopMusic();
       if (engine.winner === 0 && match.kind !== 'human' && match.kind !== 'warmup') play('victory');
       overlay.hidden = false;

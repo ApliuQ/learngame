@@ -19,6 +19,9 @@ export function bank(grade, subject, groups) {
           options:[correct,...options],explanation:reason});
       };
       push(title + '：' + clue,answer,wrong,explanation);
+      if (subject === 'word' && /^[a-z]+(?:[- '][a-z]+)*$/i.test(clue) && /[\u3400-\u9fff]/u.test(answer)) {
+        items.at(-1).vocabulary = {en:clue.toLowerCase(),zh:answer,topic};
+      }
       if (!reverse) continue;
       const otherClues = others.filter(([,value]) => value !== answer).map(([value]) => value).slice(0,3);
       push(reverse + '：' + answer,clue,otherClues,explanation);
