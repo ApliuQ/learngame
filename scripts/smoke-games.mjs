@@ -50,14 +50,16 @@ const arenaTurnsOnly = only === 'arena-turns';
 const arenaReviewOnly = only === 'arena-review';
 const sceneLabelsOnly = only === 'scene-labels';
 const pictureOnly = only === 'word-picture';
+const arcadeOnly = only === 'arcade-picture';
+const illustratedArcade = ['dig','mole','maze','stack','blitz','match','board','balloon','snake','runner','defense'];
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || poetryOnly || listeningOnly || strokeOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || arenaReviewOnly || sceneLabelsOnly || pictureOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || poetryOnly || listeningOnly || strokeOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || arenaReviewOnly || sceneLabelsOnly || pictureOnly || arcadeOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[learningControlsOnly || poetryOnly || listeningOnly || strokeOnly || pictureOnly ? 320 : 390,
     learningControlsOnly || poetryOnly || listeningOnly || strokeOnly || pictureOnly ? 640 : 844,true],
   tablet:[1024,768,true],desktop:[1440,900,false],
-  ...(homeNavOnly ? {compact:[320,640,true]} : {}),
+  ...(homeNavOnly || arcadeOnly ? {compact:[320,640,true]} : {}),
 };
 const learningMethod = (name,override) => override ?? (name === 'desktop' ? 'keyboard' : 'touch');
 const profile = JSON.stringify({mathFormat:'choice',muted:true,bgm:false,vibration:false,config:{
@@ -279,6 +281,63 @@ async function checkWordPictures(name,cdp) {
     }
   }
   console.log(name + ' · word-picture：擂台与课堂两种图片题加载、首屏和作答正常');
+}
+
+async function checkArcadePictures(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp);
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const unit = encodeURIComponent('Our animal friends');
+  const layoutFailures = [];
+  for (const game of illustratedArcade) {
+    for (const [random,fromPicture] of [[.1,true],[.9,false]]) {
+      const {identifier} = await send('Page.addScriptToEvaluateOnNewDocument',{source:`Math.random = () => ${random}`});
+      await send('Page.navigate',{url:origin + '/?arcade-picture=' + game + random +
+        '#setup?grade=3&subject=word&unit=' + unit + '&game=' + game + '&step=heroes&kind=human'});
+      await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+      const launch = '.screen-setup > .actions .primary';
+      await wait(launch => document.querySelector(launch + ':not(:disabled)'),launch);
+      const fixture = await send('Runtime.evaluate',{expression:`import('/src/curriculum.js').then(async ({loadGrade}) => {
+        const {word:bank} = await loadGrade(3);
+        const animals = ['cat','dog','fish','bird','rabbit','duck','bear','monkey'];
+        const items = bank.items.filter(item => item.topic === 'Our animal friends' && animals.includes(item.vocabulary?.en));
+        if (items.length < 4) throw Error('需要四个以上的真实教材词条');
+        bank.items.splice(0,bank.items.length,...items);
+      })`,awaitPromise:true});
+      assert.equal(fixture.exceptionDetails,undefined,game);
+      await use(launch,method);
+      const option = '.side-0 .options button:not(:disabled)';
+      const choice = await wait((option,fromPicture) => {
+        const buttons = [...document.querySelectorAll(option)];
+        if (buttons.length !== 4) return null;
+        const prompt = document.querySelector('.side-0 .pair-active, .side-0 .prompt:not(.pair-prompts)');
+        const source = prompt.querySelector('img');
+        const vocabulary = {cat:'猫',dog:'狗',fish:'鱼',bird:'鸟',rabbit:'兔子',duck:'鸭',bear:'熊',monkey:'猴子'};
+        const images = fromPicture ? [source] : buttons.map(button => button.querySelector('img'));
+        if (!images.every(image => image?.complete && image.naturalWidth)) return null;
+        if (!images.every(image => image.getBoundingClientRect().width >= 25)) throw Error('图片太小');
+        const answer = fromPicture ? Object.keys(vocabulary).find(word => vocabulary[word] === source.alt)
+          : vocabulary[prompt.textContent.trim()];
+        const index = buttons.findIndex(button => (fromPicture ? button.textContent.trim() : button.querySelector('img').alt) === answer);
+        if (index < 0) throw Error('图文选项不匹配');
+        return {index};
+      },option,fromPicture);
+      assert.equal(await evaluate(() => document.querySelectorAll('.arcade-art [data-actor]').length),2,game);
+      const {bottom,height,width,viewportWidth} = await evaluate(option => ({
+        bottom:Math.ceil(Math.max(...[...document.querySelectorAll(option)].map(button => button.getBoundingClientRect().bottom))),
+        height:innerHeight,width:document.documentElement.scrollWidth,viewportWidth:innerWidth,
+      }),option);
+      if (bottom > height || width > viewportWidth) layoutFailures.push({game,fromPicture,bottom,height,width,viewportWidth});
+      await use(option + ':nth-child(' + (choice.index + 1) + ')',method);
+      assert.equal(await wait(() => document.querySelector('.side-0 .feedback')?.textContent),'答对！',game);
+      await wait(() => document.querySelector('.arcade-art .art-burst:not(.art-miss)'));
+      await evaluate(() => scrollTo(0,0));
+      const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+      await writeFile(resolve(output,game + '-' + (fromPicture ? 'pic2en' : 'en2pic') + '-' + name + '.png'),Buffer.from(data,'base64'));
+    }
+    console.log(name + ' · ' + game + '：两种英语图片题均已正确作答，场景命中特效可见');
+  }
+  assert.deepEqual(layoutFailures,[],'图片选项应在首屏内且无横向溢出');
 }
 
 async function checkTwentyFour(name,cdp) {
@@ -793,10 +852,10 @@ async function checkPracticeSession(cdp,use,method,read,initial,name) {
 async function checkPracticeReturn(cdp,use,method,id) {
   const {wait} = cdp;
   await use('.screen-learning header button:first-child',method);
-  await wait(() => document.querySelector('[data-learning-jump]'));
+  await wait(() => document.querySelector('[data-learning-jump]') &&
+    !document.querySelector('.curriculum-selection')?.textContent.startsWith('正在加载'));
   await use('[data-learning-jump]',method);
-  await wait(id => document.querySelector('[data-learning="' + id + '"]') &&
-    !document.querySelector('.curriculum-selection')?.textContent.startsWith('正在加载'),id);
+  await wait(id => document.querySelector('[data-learning="' + id + '"]')?.getClientRects().length,id);
   await use('[data-learning="' + id + '"]',method);
   await wait(() => document.querySelector('.learning-session-body .game-best'));
 }
@@ -2076,6 +2135,9 @@ async function checkHomeNavigation(name,cdp) {
   const home = origin + '/?home-nav#home';
   await send('Page.navigate',{url:home});
   await step('年级');
+  const brand = await evaluate(() => [document.title,document.querySelector('.home-body h1').textContent]);
+  const manifest = await fetch(await evaluate(() => document.querySelector('link[rel=manifest]').href)).then(response => response.json());
+  assert.deepEqual([...brand,manifest.name,manifest.short_name],Array(4).fill('乐学星球'));
   assert.ok(await evaluate(() => document.querySelector('[data-learning-jump]').getBoundingClientRect().bottom < innerHeight));
   await use('.wizard-advanced summary',method);
   assert.ok(await evaluate(() => ['英语自定义词表','原二年级综合','设置'].every(label =>
@@ -2411,6 +2473,10 @@ async function check(name,[width,height,mobile],browser) {
     if (pictureOnly) {
       mode = 'word-picture';
       await checkWordPictures(name,cdp);
+    }
+    if (arcadeOnly) {
+      mode = 'arcade-picture';
+      await checkArcadePictures(name,cdp);
     }
     if (arenaRecoveryOnly) {
       mode = 'arena-recovery';
