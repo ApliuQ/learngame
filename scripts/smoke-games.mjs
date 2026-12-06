@@ -54,6 +54,7 @@ const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOn
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[learningControlsOnly || poetryOnly || listeningOnly || strokeOnly ? 320 : 390,learningControlsOnly || poetryOnly || listeningOnly || strokeOnly ? 640 : 844,true],tablet:[1024,768,true],desktop:[1440,900,false],
+  ...(homeNavOnly ? {compact:[320,640,true]} : {}),
 };
 const learningMethod = (name,override) => override ?? (name === 'desktop' ? 'keyboard' : 'touch');
 const profile = JSON.stringify({mathFormat:'choice',muted:true,bgm:false,vibration:false,config:{
@@ -210,6 +211,8 @@ async function checkTwentyFour(name,cdp) {
   const {send,evaluate,wait} = cdp;
   const {use,level} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   await send('Page.navigate',{url:origin + '/?learning-regression#home?grade=2'});
+  await wait(() => document.querySelector('[data-learning-jump]'));
+  await use('[data-learning-jump]',method);
   await wait(() => document.querySelector('[data-learning="24"]'));
   await evaluate(() => document.querySelector('[data-learning="24"]').click());
   await wait(() => document.querySelector('[data-card="3"]'));
@@ -286,6 +289,7 @@ async function checkLearningLoads({send,evaluate,wait}) {
   const deadline = () => document.querySelector('.make-cards,.pizza-art');
   for (let i = 0; i < 12; i++) {
     const id = i % 2 ? 'pizza' : '24';
+    await evaluate(() => document.querySelector('[data-learning-jump]').click());
     await evaluate(id => document.querySelector('[data-learning="' + id + '"]').click(),id);
     await wait(deadline);
     assert.equal(await evaluate(() => !!document.querySelector('.pizza-art')),id === 'pizza');
@@ -318,6 +322,8 @@ async function checkPizza(name,cdp) {
   const {send,evaluate,wait} = cdp;
   const {use,level} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   await send('Page.navigate',{url:origin + '/?pizza-regression#home'});
+  await wait(() => document.querySelector('[data-learning-jump]'));
+  await use('[data-learning-jump]',method);
   await wait(() => document.querySelector('[data-learning="pizza"]'));
   await evaluate(() => document.querySelector('[data-learning="pizza"]').click());
   await wait(() => document.querySelector('.pizza-art'));
@@ -376,6 +382,8 @@ async function checkAtlas(name,cdp) {
   const {use} = practiceControls(cdp), method = name === 'phone' ? 'touch' : 'keyboard';
   const click = selector => evaluate(selector => document.querySelector(selector).click(),selector);
   await send('Page.navigate',{url:origin + '/?atlas-regression#home'});
+  await wait(() => document.querySelector('[data-learning-jump]'));
+  await use('[data-learning-jump]',method);
   await wait(() => document.querySelector('[data-learning="atlas"]'));
   await click('[data-learning="atlas"]');
   await wait(() => document.querySelector('.atlas-map'));
@@ -711,6 +719,8 @@ async function checkPracticeSession(cdp,use,method,read,initial,name) {
 async function checkPracticeReturn(cdp,use,method,id) {
   const {wait} = cdp;
   await use('.screen-learning header button:first-child',method);
+  await wait(() => document.querySelector('[data-learning-jump]'));
+  await use('[data-learning-jump]',method);
   await wait(id => document.querySelector('[data-learning="' + id + '"]') &&
     !document.querySelector('.curriculum-selection')?.textContent.startsWith('正在加载'),id);
   await use('[data-learning="' + id + '"]',method);
@@ -805,7 +815,8 @@ async function checkNonogram(name,cdp) {
   await use('.screen-learning header button:first-child',method);
   await wait(() => document.querySelector('dialog[open] [data-leave-learning]'));
   await use('dialog[open] [data-leave-learning]',method);
-  await wait(() => document.querySelector('[data-learning="nonogram"]'));
+  await wait(() => document.querySelector('[data-learning-jump]'));
+  await use('[data-learning-jump]',method);
   await use('[data-learning="nonogram"]',method);
   await wait(() => document.querySelector('.nonogram-grid'));
   assert.equal(await evaluate(() => document.querySelectorAll('.nonogram-cell.painted').length),0);
@@ -1947,6 +1958,7 @@ async function checkArenaRecovery(name,cdp) {
   await send('Page.navigate',{url:origin + '/?arena-warmup' + homeHash});
   await wait(() => document.querySelector('.game-picker'));
   const beginWarmup = async () => {
+    await use('.wizard-advanced summary',method);
     await evaluate(() => [...document.querySelectorAll('.home-body button')].find(button => button.textContent === '新手指南').click());
     await evaluate(() => document.querySelector('dialog .primary').click());
     await wait(buttonFor,0,true);
@@ -1969,34 +1981,104 @@ async function checkArenaRecovery(name,cdp) {
   console.log(name + ' · arena-recovery：原设置重开、结算重载不重复领奖、热身退出/完成还原玩法并隔离正式成绩');
 }
 
-async function checkHomeNavigation(cdp) {
+async function checkHomeNavigation(name,cdp) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
-  await send('Page.navigate',{url:origin + '/?home-nav#home'});
-  await wait(() => document.querySelector('[data-learning-jump]'));
+  const method = name === 'desktop' ? 'keyboard' : 'touch';
+  const step = async label => {
+    await wait(label => document.querySelector('.wizard-heading')?.textContent === '选择' + label &&
+      document.querySelector('.curriculum-selection button'),label);
+    assert.deepEqual(await evaluate(() => ({
+      current:document.querySelector('.wizard-steps [aria-current=step]').textContent,
+      quick:document.querySelector('.wizard-quick').textContent,
+      back:!!document.querySelector('.wizard-back'),
+    })),{current:label,quick:'快速开始',back:label !== '年级'});
+  };
+  const snapshot = async id => {
+    await evaluate(() => scrollTo(0,0));
+    const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
+    await writeFile(resolve(output,id + '-' + name + '.png'),Buffer.from(data,'base64'));
+  };
+  const home = origin + '/?home-nav#home';
+  await send('Page.navigate',{url:home});
+  await step('年级');
   assert.ok(await evaluate(() => document.querySelector('[data-learning-jump]').getBoundingClientRect().bottom < innerHeight));
-  await use('[data-learning-jump]','touch');
+  await use('.wizard-advanced summary',method);
+  assert.ok(await evaluate(() => ['英语自定义词表','原二年级综合','设置'].every(label =>
+    [...document.querySelectorAll('.wizard-advanced button')].some(button => button.textContent === label && button.getClientRects().length))));
+  await use('.wizard-advanced summary',method);
+  await snapshot('home-wizard');
+  await use('[data-learning-jump]',method);
   assert.equal(await evaluate(() => document.activeElement.textContent),'学习游戏');
-  await use('[data-learning="24"]','touch');
+  await use('[data-learning="24"]',method);
   await wait(() => document.querySelector('.make-cards'));
 
-  await send('Page.navigate',{url:origin + '/?home-nav=curriculum#home?grade=7&subject=geography'});
-  await wait(() => document.querySelector('.game-picker'));
-  const race = '.game-picker button:nth-child(' + (Object.keys(games).indexOf('race') + 1) + ')';
-  await use(race,'touch');
-  await wait(() => document.querySelector('.game-start').textContent.includes('当前：赛车'));
-  await evaluate(() => document.querySelector('.game-picker button:last-child').scrollIntoView({block:'center'}));
-  assert.equal(await evaluate(() => {
-    const button = document.querySelector('.game-start .primary');
-    const {x,y,width,height} = button.getBoundingClientRect();
-    return document.elementFromPoint(x + width / 2,y + height / 2) === button;
-  }),true);
-  const {data} = await send('Page.captureScreenshot',{captureBeyondViewport:false});
-  await writeFile(resolve(output,'home-sticky-phone.png'),Buffer.from(data,'base64'));
-  await use('.game-start .primary','touch');
-  await wait(() => document.querySelector('.screen-setup'));
-  assert.match(await evaluate(() => location.hash),/subject=geography.*game=race/);
-  console.log('phone · home-nav：首屏可直达独立学习游戏，滑到玩法列表末尾仍可按所选玩法开局');
+  await send('Page.navigate',{url:home});
+  const choices = ['.wizard-grades section:first-child .wizard-choices button:nth-child(2)',
+    '.wizard-choices button:nth-child(2)','.wizard-choices button:first-child','[data-game="race"]','[data-mode="human"]'];
+  const labels = ['年级','学科','单元','玩法','模式'];
+  const answering = () => document.querySelector('.side-0 .options button:not(:disabled)');
+  for (const [index,label] of labels.entries()) {
+    await step(label);
+    if (index === 3) {
+      for (const id of Object.keys(games)) {
+        await evaluate(id => document.querySelector('[data-game="' + id + '"]').scrollIntoView({block:'center'}),id);
+        assert.ok(await wait(id => {
+          const image = document.querySelector('[data-game="' + id + '"] img');
+          return image.loading === 'lazy' && image.naturalWidth > 0;
+        },id),id);
+      }
+      await snapshot('home-games');
+    }
+    await use(choices[index],method);
+  }
+  await wait(buttonFor,0,true);
+  assert.match(await evaluate(() => location.hash),/grade=2&subject=math&game=race/);
+  assert.ok(await evaluate(() => document.querySelector('.game-race')));
+  const {index:answer} = await wait(buttonFor,0,true);
+  await use('.side-0 .options button:nth-child(' + (answer + 1) + ')','touch');
+  await wait(() => parseInt(document.querySelector('.game-progress').textContent,10) > 0);
+  await snapshot('stage-race');
+  await use('.battle-bar > button:first-child',method);
+  await evaluate(() => [...document.querySelectorAll('.pause button')].find(button => button.textContent === '退出').click());
+  await step('模式');
+  await use('.wizard-back',method);
+  await step('玩法');
+  await use('.wizard-steps button:first-child',method);
+  await step('年级');
+  for (const [index,label] of labels.entries()) {
+    await step(label);
+    await use('.wizard-quick',method);
+    await wait(answering);
+    const hash = await evaluate(() => location.hash);
+    assert.match(hash,/#battle\?.*grade=\d+&subject=\w+/);
+    if (index > 0) assert.match(hash,/grade=2/);
+    if (index > 1) assert.match(hash,/subject=math(?:&|$)/);
+    if (index > 3) assert.match(hash,/game=race/);
+    await use('.battle-bar > button:first-child',method);
+    await evaluate(() => [...document.querySelectorAll('.pause button')].find(button => button.textContent === '退出').click());
+    await step(label);
+    if (index < 4) await use(choices[index],method);
+  }
+  const failures = [];
+  for (const id of Object.keys(games)) {
+    await send('Page.navigate',{url:origin + '/?stage-fold#battle?arena=math&game=' + id});
+    await wait(answering);
+    await evaluate(() => scrollTo(0,0));
+    const layout = await evaluate(() => {
+      const stage = document.querySelector('.game-board').getBoundingClientRect();
+      const content = [...document.querySelectorAll('.prompt,.options button:not([hidden])')];
+      return {stage:Math.round(stage.height),width:document.documentElement.scrollWidth,viewport:innerWidth,
+        bottom:Math.round(Math.max(...content.map(node => node.getBoundingClientRect().bottom))),height:innerHeight};
+    });
+    if (layout.width > layout.viewport || layout.bottom > layout.height || layout.stage < (name === 'desktop' ? 240 : 120)) {
+      failures.push({id,...layout});
+    }
+    await snapshot('stage-' + id);
+  }
+  assert.deepEqual(failures,[],'场景、题目与选项应在首屏内，且无横向溢出');
+  console.log(name + ' · home-nav：五步选择、面包屑、返回、逐步快速开始、17 张玩法截图及高级选项正常');
+  console.log(name + ' · stage-fold：17 种玩法首屏显示场景、题目和选项，无横向溢出');
 }
 
 async function checkSceneLabels(name,cdp) {
@@ -2165,7 +2247,7 @@ async function checkArenaReview(name,cdp) {
   await wait(selector => document.querySelector(selector),retry);
   assert.match(await evaluate(() => document.body.textContent),/题库加载超时，请重试/);
   await use(retry,method);
-  await wait(() => document.querySelector('.game-picker'));
+  await wait(() => document.querySelector('.wizard-choices button'));
   await send('Fetch.disable');
   await send('Network.setBypassServiceWorker',{bypass:false});
   console.log(name + ' · arena-review：长题时限、双方答案隔离、必杀首屏、数字键 Enter、题库挂起后重试正常');
@@ -2258,7 +2340,7 @@ async function check(name,[width,height,mobile],browser) {
     }
     if (homeNavOnly) {
       mode = 'home-nav';
-      await checkHomeNavigation(cdp);
+      await checkHomeNavigation(name,cdp);
     }
     if (arenaBotsOnly) {
       mode = 'arena-bots';
@@ -2479,7 +2561,8 @@ async function check(name,[width,height,mobile],browser) {
       assert.equal(saved.entries,round + 1);
       assert.match(saved.card,new RegExp('最佳成绩：' + saved.best + '(?!\\d)'));
       if (mode === 'jump' || mode === 'blitz') {
-        await use('.home-tools button:last-child','keyboard');
+        await use('.wizard-advanced summary','keyboard');
+        await evaluate(() => [...document.querySelectorAll('.wizard-advanced button')].find(button => button.textContent === '设置').click());
         await wait(() => document.querySelector('dialog[open]'));
         assert.equal(await evaluate(() => document.querySelector('dialog[open]').textContent.includes('计分玩法的局时')),mode === 'blitz');
         await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});
@@ -2618,7 +2701,8 @@ const version = await (await fetch(chrome + '/json/version')).json();
 const browser = await connect(version.webSocketDebuggerUrl);
 try {
   const selected = process.env.SMOKE_VIEWPORT ? [process.env.SMOKE_VIEWPORT] :
-    learningControlsOnly ? ['phone','tablet'] : arenaEdgesOnly || homeNavOnly ? ['phone'] : Object.keys(viewports);
+    learningControlsOnly ? ['phone','tablet'] : arenaEdgesOnly ? ['phone'] :
+      homeNavOnly ? ['phone','compact','desktop'] : Object.keys(viewports);
   for (const name of selected) assert.ok(viewports[name],name);
   const outcomes = await Promise.allSettled(selected.map(name => check(name,viewports[name],browser)));
   const failures = outcomes.flatMap(outcome => outcome.status === 'rejected' ? [outcome.reason] : []);
