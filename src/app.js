@@ -362,7 +362,7 @@ function home(screen) {
   const heading = el('h2',{class:'wizard-heading',tabindex:-1},'选择' + steps[step]);
   screen.append(el('div',{class:'home-decoration','aria-hidden':true},heroArt(heroes[0],true),heroArt(heroes[15],true)),
     el('section',{class:'home-body'},
-      el('h1',null,'学习擂台'),
+      el('h1',null,'乐学星球'),
       legacy ? [button('← 返回开局向导',() => {arena = 'word'; game = 'arena'; go('home');}),
         el('h2',null,arenaName()),gamesMenu()] : el('section',{class:'wizard panel'},
         el('nav',{class:'wizard-steps','aria-label':'开局步骤'},steps.map((label,i) =>
@@ -518,7 +518,7 @@ function classroom(screen) {
           feedback?.choice === i ? 'incorrect' : null}));
       const next = feedback ? button(turn + 1 === limit ? '查看成绩' : '下一队',() => {round.advance(); drawRound();},{class:'primary'}) : null;
       const pictureInstruction = question.promptImage ? '看图选词' : question.optionImages ? '看词选图' : null;
-      body.replaceChildren(active,scoresNode,pictureInstruction ? el('small',null,pictureInstruction) : null,
+      body.replaceChildren(active,scoresNode,...(pictureInstruction ? [el('small',null,pictureInstruction)] : []),
         el('p',{class:'classroom-prompt'},questionImage(question.promptImage,question.prompt)),
         el('div',{class:'options classroom-options'},answers));
       if (feedback) body.append(el('p',{class:'classroom-feedback',role:'status'},

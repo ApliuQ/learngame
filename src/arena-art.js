@@ -1,3 +1,5 @@
+import {arcadeArt,arcadeMotion,arcadeState} from './arcade-art.js';
+
 const svg = 'http://www.w3.org/2000/svg';
 const group = (x,y,content,mirror = false) =>
   `<g transform="translate(${x} ${y})${mirror ? ' scale(-1 1)' : ''}">${content}</g>`;
@@ -36,17 +38,40 @@ const art = {
 };
 
 export function arenaArt(mode) {
-  if (!Object.hasOwn(art,mode)) return null;
+  const arcade = Object.hasOwn(arcadeArt,mode);
+  const draw = arcade ? arcadeArt[mode] : art[mode];
+  if (!draw) return null;
   const stage = document.createElement('div');
-  stage.className = 'arena-art art-' + mode;
+  stage.className = 'arena-art art-' + mode + (arcade ? ' arcade-art' : '');
   stage.setAttribute('aria-hidden','true');
   const picture = document.createElementNS(svg,'svg');
   picture.setAttribute('viewBox','0 0 640 140');
-  picture.innerHTML = art[mode]();
+  picture.innerHTML = draw();
   stage.append(picture);
   const actors = [...picture.querySelectorAll('[data-actor]')];
+  const props = [0,1].map(side => [...picture.querySelectorAll('[data-prop^="' + side + '-"]')]);
+  const previous = [];
   let last = '';
   function update(engine) {
+    if (arcade) {
+      for (const [side,state] of engine.state.entries()) {
+        const {progress,opened,body,head,mazeRoute,blocks,towers} = state;
+        const key = mode === 'snake' ? head + ':' + body.join() :
+          mode === 'dig' ? opened.length : mode === 'defense' ? towers : progress;
+        if (previous[side] === key) continue;
+        previous[side] = key;
+        const view = arcadeState(mode,{progress,opened,body,head,mazeRoute,blocks,towers});
+        actors[side].style.translate = (view.x ?? 0) + 'px ' + (view.y ?? 0) + 'px';
+        props[side].forEach((node,index) => {
+          const prop = view.props?.[index];
+          node.setAttribute('visibility',prop ? 'visible' : 'hidden');
+          if (!prop) return;
+          node.style.translate = (prop.x ?? 0) + 'px ' + (prop.y ?? 0) + 'px';
+          if (prop.scale) node.style.scale = prop.scale + ' 1';
+        });
+      }
+      return;
+    }
     const state = mode === 'tug' ? [engine.pull] : engine.state?.map(player => player.progress);
     if (!state || state.join() === last) return;
     last = state.join();
@@ -54,14 +79,18 @@ export function arenaArt(mode) {
     if (mode === 'tug') actors.forEach(node => {node.style.translate = engine.pull * 10 + 'px';});
   }
   function effect(event,engine) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {update(engine);return;}
     const {side,type,damage,heal} = event;
     const hit = type === 'correct' || type === 'super';
     if (!hit && type !== 'wrong' && type !== 'timeout') return;
     const dir = side ? -1 : 1;
     const own = picture.querySelector('[data-actor="' + side + '"]');
     const other = picture.querySelector('[data-actor="' + (1-side) + '"]');
-    const motion = hit && mode === 'jump' ? [{transform:'translate(0,0)'},{transform:`translate(${dir * 45}px,-30px)`},{transform:'translate(0,0)'}] :
+    const [dx,dy,tint] = arcadeMotion[mode] ?? [];
+    const motion = arcade ? [{transform:'translate(0,0)',opacity:1},
+      {transform:`translate(${dir * (hit ? dx : -10)}px,${hit ? dy : 5}px)`,opacity:hit && mode === 'balloon' ? .12 : 1},
+      {transform:'translate(0,0)',opacity:1}] :
+      hit && mode === 'jump' ? [{transform:'translate(0,0)'},{transform:`translate(${dir * 45}px,-30px)`},{transform:'translate(0,0)'}] :
       [{transform:'translateX(0)'},{transform:`translateX(${dir * (hit ? 21 : -9)}px)`},{transform:'translateX(0)'}];
     own?.animate(motion,{duration:350,easing:'ease-out'});
     if (hit && mode === 'arena') other?.animate([{opacity:1},{opacity:.46},{opacity:1}],{duration:270});
@@ -70,8 +99,19 @@ export function arenaArt(mode) {
     burst.className = 'art-burst' + (!hit ? ' art-miss' : '');
     const at = mode === 'shoot' && hit ? 50 : mode === 'race' ? 8 + engine.state[side].progress / engine.target * 79 :
       hit && mode === 'arena' ? (side ? 23 : 77) : side ? 77 : 23;
-    burst.style.left = at + '%';
-    burst.style.top = mode === 'race' ? (side ? 83 : 59) + '%' : '59%';
+    if (arcade && own) {
+      update(engine);
+      const bounds = stage.getBoundingClientRect(), target = own.getBoundingClientRect();
+      burst.style.left = target.x + target.width / 2 - bounds.x + 'px';
+      burst.style.top = target.y + target.height / 2 - bounds.y + 'px';
+      if (hit) burst.style.color = tint;
+    } else {
+      burst.style.left = at + '%';
+      burst.style.top = mode === 'race' ? (side ? 83 : 59) + '%' : '59%';
+    }
+    if (arcade && hit && engine.players[side].combo >= 2) {
+      own.animate([{filter:'drop-shadow(0 0 10px ' + tint + ')'},{filter:'none'}],{duration:430});
+    }
     if (hit && ['race','shoot','defense'].includes(mode)) {
       const shot = document.createElement('i');
       shot.className = 'art-trail';
