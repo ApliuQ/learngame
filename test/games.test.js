@@ -47,11 +47,11 @@ test('挖宝藏每次答对只挖一格，找到三颗宝石才获胜',() => {
 
 test('挖宝藏线索只数四邻，选中的地块不会因答错或重复选择而开启',() => {
   const engine = game('dig');
-  const first = engine.surveyed.find(cell => engine.digClue(cell) > 0);
+  const first = engine.state[0].surveyed.find(cell => engine.digClue(0,cell) > 0);
   const col = first % 4, row = Math.floor(first / 4);
   const neighbors = [row > 0 ? first - 4 : -1,row < 2 ? first + 4 : -1,
     col > 0 ? first - 1 : -1,col < 3 ? first + 1 : -1];
-  assert.equal(engine.digClue(first),neighbors.filter(cell => engine.gems.has(cell)).length);
+  assert.equal(engine.digClue(0,first),neighbors.filter(cell => engine.state[0].gems.has(cell)).length);
   engine.selectDig(0,first);
   play(engine,0,200,false);
   assert.equal(engine.digTarget(0),first);
@@ -62,6 +62,48 @@ test('挖宝藏线索只数四邻，选中的地块不会因答错或重复选�
   engine.selectDig(0,first);
   assert.notEqual(engine.digTarget(0),first);
   assert.deepEqual(engine.state[1].opened,[]);
+});
+
+test('挖宝藏 1 万局：两边地图不同，默认地块从来不是宝石',() => {
+  let seed = 127;
+  const rng = () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 2 ** 32;
+  for (let i = 0; i < 10000; i++) {
+    const engine = new SideGame(words,{},null,'dig',rng);
+    const [left,right] = engine.state;
+    assert.equal(left.gems.size,3);
+    assert.equal(right.gems.size,3);
+    assert.ok([...left.gems].some(cell => !right.gems.has(cell)));
+    assert.ok(!left.gems.has(engine.digTarget(0)));
+    assert.ok(!right.gems.has(engine.digTarget(1)));
+  }
+});
+
+test('挖宝藏不限题量、无人作答时按 75 秒整局时限结束',() => {
+  const engine = new SideGame(words,{timePerQuestion:0,questionLimit:0},null,'dig',() => .5);
+  engine.start(100);
+  assert.deepEqual(engine.tick(75099),[]);
+  assert.equal(engine.tick(75100)[0].type,'timeup');
+  assert.equal(engine.status,'ko');
+  assert.equal(engine.summary().winner,null);
+});
+
+test('挖宝藏电脑推理会避开已知无宝石的地块，错题不触发同局重练',() => {
+  const bot = {accuracy:.95,minMs:1000,maxMs:1000};
+  const engine = new SideGame(words,{timePerQuestion:0,feedbackMs:0},bot,'dig',() => .5);
+  engine.start(100);
+  const {surveyed} = engine.state[1];
+  const knownEmpty = index => surveyed.includes(index) || surveyed.some(clue => !engine.digClue(1,clue) &&
+    Math.abs(clue % 4 - index % 4) + Math.abs(Math.floor(clue / 4) - Math.floor(index / 4)) === 1);
+  for (let i = 1; i <= 8; i++) {
+    assert.equal(engine.players[0].question.retry,false);
+    play(engine,0,100 + i,false);
+  }
+  while (engine.status === 'fighting') {
+    assert.ok(!knownEmpty(engine.digTarget(1)));
+    engine.tick(engine.botAnswerAt);
+    engine.tick(engine.now);
+  }
+  assert.equal(engine.summary().winner,1);
 });
 
 test('叠高塔落点需有支撑，失稳不加层也不记为学科错题',() => {

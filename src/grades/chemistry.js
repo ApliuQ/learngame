@@ -1,8 +1,10 @@
+import {calculationOptions} from '../practice.js';
+
 const series = (topic,make) => Array.from({length:30},(_,i) => {
   const [prompt,value,unit,steps] = make(i);
   const answer = value + unit;
   return {kind:'subject',subject:'chemistry',id:'chemistry:' + topic + ':' + i,topic,prompt,answer,
-    explanation:steps + '；答案是 ' + answer + '。',options:[answer,...[1,2,3].map(step => (value+step) + unit)]};
+    explanation:steps + '；答案是 ' + answer + '。',options:calculationOptions(value,n => n + unit)};
 });
 
 const banks = {
