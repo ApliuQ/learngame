@@ -5,8 +5,28 @@ import {Battle,ClassroomRound,campaignChapters,canPlay,earnedStars,levelProfile}
 import {dayKey,deleteList,exportLists,getBestScores,getProfile,getProgress,getRecords,getSettings,getWrongBook,importLists,parseWords,
   putSettings,recordRewards,recordSolo,saveList,unlockHero,userLists} from '../src/storage.js';
 import {explainQuestion} from '../src/practice.js';
+import {loadCurriculum} from '../src/curriculum.js';
 
 const words = builtins[0].words;
+test('低年级长题延长倒计时，并在延长后的截止点超时',async () => {
+  const {items} = await loadCurriculum(2,'science');
+  const long = items.filter(item => item.kind === 'subject' &&
+    item.prompt.length + item.options.join('').length > 90).slice(0,4);
+  assert.equal(long.length,4);
+  const start = grade => {
+    const battle = new Battle(long,{curriculum:true,timePerQuestion:10,grade});
+    battle.start(0);
+    return battle;
+  };
+  const young = start(2);
+  const deadline = young.players[0].limitMs;
+  assert.ok(deadline > 10000);
+  assert.ok(start(10).players[0].limitMs < deadline);
+  assert.deepEqual(young.tick(10000),[]);
+  assert.equal(young.answer(0,young.players[0].question.answer,deadline - 1).type,'correct');
+  const other = young.players[1];
+  assert.equal(young.tick(other.limitMs).find(event => event.side === 1)?.type,'timeout');
+});
 const playAnswer = (battle, side, now, correct = true) => {
   const {answer} = battle.players[side].question;
   const event = battle.answer(side,(answer + Number(!correct)) % 4,now);

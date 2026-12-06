@@ -144,10 +144,16 @@ export class Battle {
     player.question = this.nextQuestion(side);
     player.phase = 'answering';
     player.started = now;
+    const {grade,timePerQuestion} = this.config;
+    const question = player.question;
+    const length = [...String(question.prompt) + question.options.join('')].length;
+    const bonus = grade && question.word.kind === 'subject' && length > 45 ?
+      Math.min(20,Math.ceil((length - 45) / (grade <= 3 ? 5 : grade <= 6 ? 8 : 12))) : 0;
+    player.limitMs = timePerQuestion ? (timePerQuestion + bonus) * 1000 : 0;
     player.feedback = null;
     if (side === 1 && this.bot) {
       const {accuracy,minMs,maxMs} = this.bot;
-      const limit = this.config.timePerQuestion * 1000;
+      const limit = player.limitMs;
       const min = limit ? Math.min(minMs, limit - 100) : minMs;
       const max = limit ? Math.min(maxMs, limit - 100) : maxMs;
       this.botAnswerAt = now + min + this.rng() * (max - min);
@@ -162,7 +168,7 @@ export class Battle {
     const player = this.players[side];
     if (player.phase !== 'answering' || choice >= (player.question.mode === 'number' ? 1000 : player.question.options.length) ||
         (player.question.available && !player.question.available.includes(choice))) return;
-    if (this.config.timePerQuestion && now >= player.started + this.config.timePerQuestion * 1000) {
+    if (player.limitMs && now >= player.started + player.limitMs) {
       return this.resolve(side, null, now);
     }
     return this.resolve(side, choice, now);
@@ -269,9 +275,9 @@ export class Battle {
       else if (player.phase === 'answering') {
         let event;
         if (side === 1 && this.bot && now >= this.botAnswerAt &&
-            (!this.config.timePerQuestion || this.botAnswerAt < player.started + this.config.timePerQuestion * 1000)) {
+            (!player.limitMs || this.botAnswerAt < player.started + player.limitMs)) {
           event = this.resolve(side,this.botAnswer,now);
-        } else if (this.config.timePerQuestion && now >= player.started + this.config.timePerQuestion * 1000) {
+        } else if (player.limitMs && now >= player.started + player.limitMs) {
           event = this.resolve(side,null,now);
         }
         if (event) events.push(event);
