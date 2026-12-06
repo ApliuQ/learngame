@@ -1,4 +1,4 @@
-const cacheName = 'word-arena-offline-v52';
+const cacheName = 'word-arena-offline-v55';
 const scope = new URL(self.registration.scope);
 const assets = ['./', './index.html', './style.css', './icon.svg', './manifest.webmanifest',
   './src/app.js', './src/data.js', './src/engine.js', './src/storage.js', './src/audio.js', './src/practice.js',
@@ -15,14 +15,15 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || !url.href.startsWith(scope.href)) return;
-  const key = event.request.mode === 'navigate' ? new URL('./', scope).href : url.href;
+  const gradeRetry = url.searchParams.has('retry') && /\/src\/grades\/grade-\d+\.js$/.test(url.pathname);
+  const key = event.request.mode === 'navigate' ? new URL('./', scope).href : gradeRetry ? url.origin + url.pathname : url.href;
   const optional = onDemand.includes(url.href) || ['./src/grades/','./src/learning/'].some(path =>
     url.href.startsWith(new URL(path,scope).href));
   if (!optional && !assets.some(asset => new URL(asset, scope).href === key)) return;
   let write;
   const response = (async () => {
     try {
-      const response = await fetch(event.request);
+      const response = await fetch(event.request,{signal:AbortSignal.timeout(3500)});
       if (optional && response.ok) {
         const copy = response.clone();
         write = caches.open(cacheName).then(cache => cache.put(key,copy)).catch(() => {});

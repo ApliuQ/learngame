@@ -1,9 +1,9 @@
-import {explainArithmetic} from '../practice.js';
+import {calculationOptions, explainArithmetic} from '../practice.js';
 
 const math = (topic,expression,result,steps) => {
   const answer = String(result);
   return {kind:'subject',subject:'math',id:'math:'+expression,topic,prompt:expression,answer,
-    explanation:steps + '；答案是 ' + answer + '。',options:[answer,...[1,2,3].map(d => String(result+d))]};
+    explanation:steps + '；答案是 ' + answer + '。',options:calculationOptions(result,String)};
 };
 const series = (length,fn) => Array.from({length},(_,i) => fn(i));
 const extensions = {

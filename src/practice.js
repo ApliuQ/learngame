@@ -57,6 +57,11 @@ export function subjectQuestion(item, rng) {
   takeSample(options,options.length,rng);
   return {mode:'subject-choice',prompt:item.prompt,options,answer:options.indexOf(item.answer)};
 }
+export function calculationOptions(value,format) {
+  const step = Math.abs(value) >= 100 ? Math.max(2,Math.floor(Math.abs(value) / 20)) : 1;
+  const direction = Math.floor(Math.abs(value)) % 2 ? 1 : -1;
+  return [value,value - step,value + step,value + direction * step * 2].map(format);
+}
 export function explainArithmetic({terms:[a,b,...rest],result,operation}) {
   if (operation === '÷') return `用乘法验算：${b} × ${result} = ${a}。`;
   if (operation === multiply) return `把 ${a} 个 ${b} 相加，得 ${result}。`;

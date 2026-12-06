@@ -3,7 +3,7 @@ import {Battle} from './engine.js';
 export const games = {
   arena:{name:'擂台对战',icon:'⚔️',rule:'连击、护盾与必杀技'},
   jump:{name:'跳一跳',icon:'🐸',rule:'选短跳或冲刺再答题。莲台补命，裂台冲刺落地也掉命。先到第 12 步获胜。'},
-  dig:{name:'挖宝藏',icon:'💎',rule:'看四邻线索选地块，答对才挖；找齐三颗宝石'},
+  dig:{name:'挖宝藏',icon:'',rule:'数字只数上下左右的宝石。选地块，答对才挖；找齐三颗或 75 秒到时按宝石数结算。'},
   tug:{name:'拔河',icon:'🪢',rule:'答对拉绳，夺下胜利旗'},
   mole:{name:'打地鼠',icon:'🐹',rule:'在局时内点中正确的地鼠得分（默认 45 秒）'},
   race:{name:'赛车',icon:'🏎️',rule:'答对加速，先到终点获胜'},
@@ -31,6 +31,7 @@ export const snakeDirections = {up:[0,-1],right:[1,0],down:[0,1],left:[-1,0]};
 export const boardRoute = [[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[4,2],[4,3],[4,4],
   [3,4],[2,4],[1,4],[0,4],[0,3],[0,2],[0,1]];
 const mazeDirections = ['↑ 上','→ 右','↓ 下','← 左'];
+const digAdjacent = (a,b) => Math.abs(a % 4 - b % 4) + Math.abs(Math.floor(a / 4) - Math.floor(b / 4)) === 1;
 export const boardEffect = step => step === 5 || step === 10 ? 1 : 0;
 
 const shuffle = (n,rng) => {
@@ -45,22 +46,24 @@ const shuffle = (n,rng) => {
 export class SideGame extends Battle {
   constructor(words,config,bot,mode,rng = Math.random) {
     if (!Object.hasOwn(games,mode) || mode === 'arena') throw new Error('未知游戏');
-    super(words,{...config,mathFormat:'choice',shields:0},bot,rng);
+    super(words,{...config,...(mode === 'dig' ? {retryWrong:false} : {}),mathFormat:'choice',shields:0},bot,rng);
     this.mode = mode;
     this.target = {jump:12,dig:3,tug:5,race:100,shoot:6,maze:mazeRoute.length - 1,stack:8,fish:5,
       match:2,board:boardRoute.length - 1,snake:6,runner:12,defense:5}[mode] ?? 0;
     const seconds = scoreRoundSeconds[mode];
-    this.duration = seconds ? (this.config.roundSeconds || seconds) * 1000 : 0;
-    const gems = mode === 'dig' ? new Set(shuffle(12,rng).slice(0,3)) : new Set();
-    this.state = [0,1].map(() => ({progress:0,lives:3,opened:[],order:mode === 'dig' ? shuffle(12,rng) : []}));
+    this.duration = mode === 'dig' ? 75000 : seconds ? (this.config.roundSeconds || seconds) * 1000 : 0;
+    this.state = [0,1].map(() => ({progress:0,lives:3,opened:[]}));
     if (mode === 'snake') for (const state of this.state) Object.assign(state,{head:0,body:[0]});
     if (mode === 'runner') for (const state of this.state) state.checkpoint = 0;
     if (mode === 'defense') for (const state of this.state) Object.assign(state,{towers:0,clears:0});
-    this.gems = gems;
-    if (mode === 'dig') {
-      const ground = this.state[0].order.filter(cell => !gems.has(cell));
-      const positive = ground.find(cell => this.digClue(cell) > 0);
-      this.surveyed = [positive,ground.find(cell => this.digClue(cell) === 0) ?? ground.find(cell => cell !== positive)];
+    if (mode === 'dig') for (const [side,state] of this.state.entries()) {
+      let gems = shuffle(12,rng).slice(0,3);
+      if (side && gems.every(cell => this.state[0].gems.has(cell))) gems = gems.map(cell => (cell + 1) % 12);
+      state.gems = new Set(gems);
+      state.order = shuffle(12,rng);
+      const ground = state.order.filter(cell => !state.gems.has(cell));
+      const positive = ground.find(cell => this.digClue(side,cell) > 0);
+      state.surveyed = [positive,ground.find(cell => this.digClue(side,cell) === 0) ?? ground.find(cell => cell !== positive)];
     }
     if (mode === 'stack') for (const state of this.state) state.blocks = [];
     this.pull = 0;
@@ -129,6 +132,7 @@ export class SideGame extends Battle {
   }
   deal(side,now) {
     super.deal(side,now);
+    if (this.mode === 'dig' && side === 1 && this.bot) this.state[side].digChoice = this.digBotTarget(side);
     if (this.mode !== 'jump') return;
     const state = this.state[side];
     state.jumpChoice = 'short';
@@ -139,13 +143,34 @@ export class SideGame extends Battle {
         (!landingCost && (state.lives >= 2 || platform === 'bonus') &&
           this.bot.accuracy >= (trailing || platform === 'bonus' ? .5 : .75)))) state.jumpChoice = 'long';
   }
-  digClue(index) {
-    const col = index % 4, row = Math.floor(index / 4);
-    return [...this.gems].filter(cell => Math.abs(cell % 4 - col) + Math.abs(Math.floor(cell / 4) - row) === 1).length;
+  digClue(side,index) {
+    return [...this.state[side].gems].filter(cell => digAdjacent(index,cell)).length;
   }
   digTarget(side) {
-    const {opened,order,digChoice} = this.state[side];
-    return digChoice ?? order.find(cell => !opened.includes(cell));
+    const {opened,order,digChoice,surveyed} = this.state[side];
+    return digChoice ?? surveyed.find(cell => !opened.includes(cell)) ?? order.find(cell => !opened.includes(cell));
+  }
+  digBotTarget(side) {
+    const {opened,order,gems,surveyed} = this.state[side];
+    const found = opened.filter(cell => gems.has(cell));
+    const clues = [...new Set([...opened,...surveyed])].filter(cell => !found.includes(cell));
+    const candidates = order.filter(cell => !clues.includes(cell) && !found.includes(cell));
+    if (!candidates.length) return this.digTarget(side);
+    const known = clues.map(cell => [cell,this.digClue(side,cell)]);
+    const counts = new Map(candidates.map(cell => [cell,0]));
+    const enumerate = (index,picks) => {
+      if (picks.length === this.target) {
+        if (known.every(([cell,count]) => picks.filter(pick => digAdjacent(cell,pick)).length === count)) {
+          for (const pick of picks) if (counts.has(pick)) counts.set(pick,counts.get(pick) + 1);
+        }
+        return;
+      }
+      for (let i = index; i <= candidates.length - (this.target - picks.length); i++) enumerate(i + 1,[...picks,candidates[i]]);
+    };
+    enumerate(0,found);
+    const ranked = candidates.filter(cell => counts.get(cell) > 0).sort((a,b) => counts.get(b) - counts.get(a));
+    return ranked[Math.floor(this.rng() * Math.min(ranked.length,this.bot.accuracy >= .8 ? 1 : this.bot.accuracy >= .6 ? 2 : 3))] ??
+      this.digTarget(side);
   }
   selectDig(side,cell) {
     if (this.mode !== 'dig' || this.status !== 'fighting' || this.players[side].phase !== 'answering' ||
@@ -210,7 +235,7 @@ export class SideGame extends Battle {
       const index = this.digTarget(side);
       state.opened.push(index);
       state.digChoice = null;
-      if (this.gems.has(index)) state.progress++;
+      if (state.gems.has(index)) state.progress++;
     }
     if (this.mode === 'stack') {
       const block = this.stackPreview(side);

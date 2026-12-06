@@ -47,9 +47,10 @@ const arenaRecoveryOnly = only === 'arena-recovery';
 const homeNavOnly = only === 'home-nav';
 const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
+const arenaReviewOnly = only === 'arena-review';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || poetryOnly || listeningOnly || strokeOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || poetryOnly || listeningOnly || strokeOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || arenaReviewOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
   phone:[learningControlsOnly || poetryOnly || listeningOnly || strokeOnly ? 320 : 390,learningControlsOnly || poetryOnly || listeningOnly || strokeOnly ? 640 : 844,true],tablet:[1024,768,true],desktop:[1440,900,false],
@@ -2094,6 +2095,82 @@ async function checkArenaTurns(name,cdp) {
   console.log(name + ' · arena-turns：触屏、键盘、错题反馈、轮流交接和结算正常');
 }
 
+async function checkArenaReview(name,cdp) {
+  const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp);
+  const method = name === 'phone' ? 'touch' : 'keyboard';
+  const launch = '.screen-setup > .actions .primary';
+  await evaluate((prefix,profile) => {
+    const settings = JSON.parse(profile);
+    settings.config.timePerQuestion = 10;
+    localStorage.setItem(prefix + 'settings',JSON.stringify(settings));
+  },prefix,profile);
+  await send('Page.navigate',{url:origin + '/?arena-review#setup?grade=2&subject=science&game=arena&step=heroes&kind=human'});
+  await wait(selector => document.querySelector(selector),launch);
+  const fixture = await send('Runtime.evaluate',{expression:`import('/src/curriculum.js').then(async ({loadGrade}) => {
+    const {science:{items}} = await loadGrade(2);
+    const long = items.filter(item => item.prompt.length + item.options.join('').length > 90).slice(0,6);
+    if (long.length < 6) throw Error('长题不足');
+    items.splice(0,items.length,...long);
+    window.arenaOptions = long;
+  })`,awaitPromise:true});
+  assert.equal(fixture.exceptionDetails,undefined);
+  await use(launch,method);
+  await wait(() => document.querySelectorAll('.options button:not(:disabled)').length === 8);
+  assert.ok(await evaluate(() => [...document.querySelectorAll('.clock')].every(clock => parseInt(clock.textContent,10) > 10)));
+  const miss = async side => {
+    const n = await evaluate(side => {
+      const lane = document.querySelector('.side-' + side);
+      const item = window.arenaOptions.find(item => item.prompt === lane.querySelector('.prompt').textContent);
+      return [...lane.querySelectorAll('.options button')].findIndex(button => button.textContent !== item.answer) + 1;
+    },side);
+    await use('.side-' + side + ' .options button:nth-child(' + n + ')',method);
+  };
+  await miss(0);
+  assert.ok(await evaluate(() => document.querySelector('.side-1 .options button:not(:disabled)')));
+  assert.equal(await wait(() => document.querySelector('.side-0 .feedback').textContent),'已提交 · 错题在结算中查看');
+  assert.equal(await evaluate(() => document.querySelectorAll('.options .correct,.options .incorrect,.explanation').length),0);
+  await miss(1);
+  await wait(() => document.querySelector('.side-1 .feedback').textContent);
+  await evaluate(() => scrollTo(0,0));
+  assert.ok(await evaluate(() => [...document.querySelectorAll('.super')].every(button => {
+    const {top,bottom} = button.getBoundingClientRect();
+    return top >= 0 && bottom < innerHeight;
+  })));
+  await capturePracticePage(cdp,'arena-long-answer',name);
+  await evaluate(prefix => {
+    const settings = JSON.parse(localStorage.getItem(prefix + 'settings'));
+    settings.mathFormat = 'number';
+    localStorage.setItem(prefix + 'settings',JSON.stringify(settings));
+  },prefix);
+  await send('Page.navigate',{url:origin + '/?arena-keypad#setup?grade=2&subject=math&game=arena&step=heroes&kind=human'});
+  await wait(selector => document.querySelector(selector),launch);
+  await use(launch,method);
+  const digit = '.side-0 .number-buttons button[aria-label="7"]:not(:disabled)';
+  await wait(selector => document.querySelector(selector),digit);
+  await use(digit,'keyboard');
+  assert.equal(await evaluate(() => document.querySelector('.side-0 .number-input').value),'7');
+  await use('.side-0 .number-buttons button:last-child','keyboard');
+  assert.equal(await wait(() => document.querySelector('.side-0 .feedback').textContent),'已提交 · 错题在结算中查看');
+  await send('Page.navigate',{url:origin + '/?bank-retry#home'});
+  await wait(() => document.querySelector('.screen-home'));
+  await send('Network.enable');
+  await send('Network.setBypassServiceWorker',{bypass:true});
+  await send('Fetch.enable',{patterns:[{urlPattern:origin + '/src/grades/grade-7.js'}]});
+  const load = await send('Runtime.evaluate',{expression:`history.pushState(null,'','#home?grade=7&subject=math');
+    dispatchEvent(new HashChangeEvent('hashchange'));`});
+  assert.equal(load.exceptionDetails,undefined);
+  assert.ok(await evaluate(() => document.querySelector('.curriculum-selection').textContent.includes('正在加载题库…')));
+  const retry = '[data-bank-retry]';
+  await wait(selector => document.querySelector(selector),retry);
+  assert.match(await evaluate(() => document.body.textContent),/题库加载超时，请重试/);
+  await use(retry,method);
+  await wait(() => document.querySelector('.game-picker'));
+  await send('Fetch.disable');
+  await send('Network.setBypassServiceWorker',{bypass:false});
+  console.log(name + ' · arena-review：长题时限、双方答案隔离、必杀首屏、数字键 Enter、题库挂起后重试正常');
+}
+
 async function checkArenaBots(name,cdp) {
   const {send,evaluate,wait,errors} = cdp;
   const {use} = practiceControls(cdp);
@@ -2191,6 +2268,10 @@ async function check(name,[width,height,mobile],browser) {
       mode = 'arena-turns';
       await checkArenaTurns(name,cdp);
     }
+    if (arenaReviewOnly) {
+      mode = 'arena-review';
+      await checkArenaReview(name,cdp);
+    }
     if (!only || sceneLabelsOnly) {
       mode = 'scene-labels';
       await checkSceneLabels(name,cdp);
@@ -2228,7 +2309,12 @@ async function check(name,[width,height,mobile],browser) {
         return true;
       };
       assert.ok(await perform(0,false,'keyboard'));
-      await wait(() => document.querySelector('.side-0 .explanation')?.textContent);
+      const missed = (side,mode) => mode === 'arena' ?
+        document.querySelector('.side-' + side + ' .feedback')?.textContent.includes('已提交') :
+        document.querySelector('.side-' + side + ' .explanation')?.textContent;
+      const submitted = (side,mode) => document.querySelector('.side-' + side + ' .feedback')?.textContent ===
+        (mode === 'arena' ? '已提交 · 错题在结算中查看' : '答对！');
+      await wait(missed,0,mode);
       if (mode === 'mole' || mode === 'shoot') assert.equal(await evaluate(() =>
         document.querySelector('.side-0 .target-selected').matches('.incorrect')),true);
       if (mode === 'maze') assert.match(await evaluate(() => document.querySelector('.game-lane .game-progress').textContent),
@@ -2257,12 +2343,18 @@ async function check(name,[width,height,mobile],browser) {
         await wait(buttonFor,0,false);
         assert.equal(await evaluate(() => !!document.querySelector('.side-0 .explanation')),false);
         assert.ok(await perform(0,false,'keyboard'));
-        await wait(() => document.querySelector('.side-0 .explanation')?.textContent);
+        await wait(missed,0,mode);
       }
       assert.ok(await perform(1,false,'touch'));
-      await wait(() => document.querySelector('.side-1 .explanation')?.textContent);
+      await wait(missed,1,mode);
       await wait(buttonFor,0,true);
       if (mode === 'dig') {
+        assert.ok(await evaluate(() => [...document.querySelectorAll('.game-dig .game-field button')].every(cell => {
+          const {width,height} = cell.getBoundingClientRect();
+          return width >= 44 && height >= 44;
+        })));
+        await evaluate(() => scrollTo(0,0));
+        assert.ok(await evaluate(() => [...document.querySelectorAll('.dig-keys')].every(node => node.getBoundingClientRect().bottom < innerHeight)));
         await use('.game-lane:first-child button.dig-clue:not(.dig-target)',controlMethod);
         await wait(() => document.querySelector('.game-lane:first-child .dig-clue.dig-target[aria-pressed=true]'));
       }
@@ -2282,7 +2374,7 @@ async function check(name,[width,height,mobile],browser) {
         await wait(() => document.querySelector('.game-lane:first-child [data-resource=repair][aria-pressed=true]'));
       }
       assert.ok(await perform(0,true,'touch'));
-      await wait(() => document.querySelector('.side-0 .feedback')?.textContent === '答对！');
+      await wait(submitted,0,mode);
       if (mode === 'dig') assert.equal(await evaluate(() => document.querySelectorAll('.game-lane:first-child .dug.dig-clue').length),1);
       if (mode === 'stack') assert.equal(await evaluate(() => document.querySelector('.game-lane:first-child .scored').style.getPropertyValue('--block-shift')),'16%');
       if (mode === 'fish') assert.match(await evaluate(() => document.querySelector('.game-progress').textContent),/咬钩/);
@@ -2294,7 +2386,7 @@ async function check(name,[width,height,mobile],browser) {
       }
       await wait(buttonFor,1,true);
       assert.ok(await perform(1,true,'keyboard'));
-      await wait(() => document.querySelector('.side-1 .feedback')?.textContent === '答对！');
+      await wait(submitted,1,mode);
       if (mode === 'mole' || mode === 'shoot') assert.equal(await evaluate(() =>
         document.querySelector('.side-1 .target-selected').matches('.correct')),true);
       if (mode === 'balloon') {
@@ -2349,6 +2441,13 @@ async function check(name,[width,height,mobile],browser) {
         x:0,y:0,width,height:Math.max(height,Math.ceil(metrics.cssContentSize.height)),scale:1,
       }});
       await writeFile(resolve(output,mode + '-' + name + '.png'),Buffer.from(data,'base64'));
+      if (mode === 'arena') await evaluate(() => {
+        const observer = new MutationObserver(() => {
+          const label = document.querySelector('.battle-overlay .ko')?.textContent;
+          if (label) {window.arenaEndLabel = label; observer.disconnect();}
+        });
+        observer.observe(document.querySelector('.battle-overlay'),{childList:true});
+      });
       for (let i = 0; i < 15; i++) {
         if (await evaluate(() => Boolean(document.querySelector('.result-title')))) break;
         for (const side of [0,1]) await perform(side,side === 0,i % 2 ? 'touch' : 'keyboard');
@@ -2357,6 +2456,7 @@ async function check(name,[width,height,mobile],browser) {
       await wait(() => document.querySelector('.result-title h2')?.textContent);
       if (mode === 'jump') assert.deepEqual(await evaluate(() => [...document.querySelectorAll('.stats:first-child dt')]
         .slice(-2).map(node => node.textContent)),['跳跃步数','剩余命数']);
+      if (mode === 'arena') assert.equal(await evaluate(() => window.arenaEndLabel),'按剩余生命判定');
       if (round === 0) {
         assert.match(await evaluate(() => {
           const details = document.querySelector('.stats .review-explanation');

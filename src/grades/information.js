@@ -1,9 +1,11 @@
+import {calculationOptions} from '../practice.js';
+
 const series = (topic,make) => Array.from({length:30},(_,i) => {
   const [prompt,value,unit,steps] = make(i);
   const format = n => String(n) + unit;
   const answer = format(value);
   return {kind:'subject',subject:'it',id:'it:' + topic + ':' + i,topic,prompt,answer,
-    explanation:steps + '；答案是 ' + answer + '。',options:[answer,...[1,2,3].map(step => format(value+step))]};
+    explanation:steps + '；答案是 ' + answer + '。',options:calculationOptions(value,format)};
 });
 
 const exercises = {

@@ -205,11 +205,21 @@ small,.muted { color:var(--muted); }
 .jump-controls button[aria-pressed=true] { border-color:var(--gold); color:var(--gold); }
 .jump-status { color:#f6deb2; min-height:1.4em; }
 .game-dig .game-field { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.25rem; }
-.game-dig .game-field > * { display:grid; place-items:center; min-width:0; min-height:36px; padding:0;
+.game-dig .game-field > * { display:grid; place-items:center; min-width:0; min-height:44px; padding:0;
   text-align:center; background:#725339; border-radius:.35rem; color:#fff0c2; }
 .game-dig .game-field .dig-clue { background:#554560; }
 .game-dig .game-field .dig-target { outline:2px solid var(--gold); outline-offset:-2px; }
 .game-dig .game-field .dug { background:#483048; animation:uncover .28s ease-out; }
+.dig-gem { display:inline-block; width:1.35em; height:1.1em; background:conic-gradient(from 135deg at 50% 35%,#f6ba67,#b85f90,#f1b686,#fff2a7,#f6ba67);
+  clip-path:polygon(20% 0,80% 0,100% 35%,50% 100%,0 35%); }
+.dig-keys { width:100%; }
+@media (max-width:460px) {
+  .dig-duel { padding-inline:.38rem; }
+  .game-dig { padding-inline:.36rem; }
+  .game-dig .game-lane { padding:.1rem 0; gap:.25rem; }
+  .game-dig .game-lanes { grid-template-columns:repeat(auto-fit,minmax(min(100%,179px),1fr)); gap:.3rem; }
+  .game-dig .game-field { grid-template-columns:repeat(4,minmax(44px,1fr)); gap:1px; }
+}
 .game-race .game-field { background:repeating-linear-gradient(90deg,#362e4c 0 12%,#817783 12% 14%); border-block:2px solid #f9d987; }
 .game-race .game-field::after { position:absolute; right:0; bottom:0; content:'🏁'; }
 .game-race .race-boost { filter:drop-shadow(.2rem 0 .25rem #ffac59); }
@@ -690,6 +700,9 @@ dialog::backdrop { background:#070923b8; }
   .fight-grid { gap:.3rem; }
   .fight-grid.duel-bot { grid-template-columns:minmax(0,1fr); }
   .fighter { border-radius:9px; }
+  .local-arena .fighter-foot { grid-row:2; align-self:start; }
+  .local-arena .fighter { grid-template-rows:auto auto 1fr; }
+  .local-arena .explanation { max-height:3.5em; overflow:auto; }
   .battle-bar { justify-content:center; }
   .home-decoration { opacity:.35; }
   .screen-home { overflow:clip; }
