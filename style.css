@@ -684,6 +684,9 @@ dialog::backdrop { background:#070923b8; }
   .fight-grid { gap:.3rem; }
   .fight-grid.duel-bot { grid-template-columns:minmax(0,1fr); }
   .fighter { border-radius:9px; }
+  .local-arena .fighter-foot { grid-row:2; align-self:start; }
+  .local-arena .fighter { grid-template-rows:auto auto 1fr; }
+  .local-arena .explanation { max-height:3.5em; overflow:auto; }
   .battle-bar { justify-content:center; }
   .home-decoration { opacity:.35; }
   .screen-home { overflow:clip; }

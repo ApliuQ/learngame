@@ -335,8 +335,9 @@ function home(screen) {
       if (token !== revision) return;
       pack = data;
       render();
-    }).catch(() => {
-      if (token === revision) selection.replaceChildren('无法加载该年级题库。',button('重试',paint));
+    }).catch(error => {
+      if (token === revision) selection.replaceChildren(error.message === '题库加载超时' ? '题库加载超时，请重试。' :
+        '无法加载该年级题库。',button('重试',paint,{'data-bank-retry':''}));
     });
   }
 }
@@ -594,7 +595,8 @@ function createMatch(list, kind, bot, hero2, name2, level, bank, daily, legacyIt
     items:bank?.items ?? (isWord ? list.words : legacyItems),
     topic:bank ? bank.units.slice(0,2).join(' · ') : isWord ? list.name : contents(level),heroes:[heroFor(settings.hero1),heroFor(hero2)],
     names:[settings.name1 || '玩家一',name2 || '玩家二'],
-    config:{...settings.config,arena,curriculum:!!bank,mathFormat:numberFormat() ? settings.mathFormat : 'choice',
+    config:{...settings.config,arena,grade:game === 'arena' ? grade : null,curriculum:!!bank,mathFormat:numberFormat() ? settings.mathFormat : 'choice',
+      ...(game === 'arena' ? {retryWrong:false} : {}),
       turnBased:game === 'arena' && kind === 'human' && settings.turnBased,
       ...(['arena','dig'].includes(game) ? {retryWrong:false} : {}),
       ...(kind === 'campaign' ? {speakInBattle:false} : {}),
@@ -1088,12 +1090,14 @@ function battle(screen) {
   const timedDuel = !!engine.duration && match.kind === 'human' && match.game !== 'dig';
   if (match.game === 'dig') screen.classList.add('dig-duel');
   const turns = engine.turn !== null;
+  const privateAnswers = !mini && match.kind === 'human' && !turns;
+  if (!mini && match.kind === 'human') screen.classList.add('local-arena');
   if (timedDuel) screen.classList.add('timed-duel');
   const sceneChoices = ['shoot','mole','balloon','fish','maze'].includes(match.game);
   if (sceneChoices) screen.classList.add('scene-duel');
   const scene = mini ? gameBoard(match,engine) : null;
   const {config:rules} = match;
-  const {maxHp,timePerQuestion,superCharge} = rules;
+  const {maxHp,superCharge} = rules;
   const overlay = el('div',{class:'battle-overlay'});
   const notice = el('div',{class:'battle-notice','aria-live':'polite'});
   const exit = () => {
@@ -1238,8 +1242,8 @@ function battle(screen) {
       const meter = '●'.repeat(player.charge) + '○'.repeat(superCharge - player.charge);
       ui.superMove.textContent = (player.charge === superCharge ? '释放必杀 ' : '必杀蓄力 ') + meter;
       ui.superMove.disabled = mini || !engine.canUseSuper(i) || computer;
-      ui.clock.textContent = player.phase === 'done' ? '答题结束' : timePerQuestion > 0 && q
-        ? Math.max(0,Math.ceil((timePerQuestion * 1000 - (now - player.started)) / 1000)) + ' 秒' : '不限时';
+      ui.clock.textContent = player.phase === 'done' ? '答题结束' : player.limitMs && q
+        ? Math.max(0,Math.ceil((player.limitMs - (now - player.started)) / 1000)) + ' 秒' : '不限时';
       if (q && q !== ui.question) {
         ui.question = q;
         if (game === 'match') {
@@ -1294,7 +1298,10 @@ function battle(screen) {
               (advance ? '，退后 1 格' : '，留在检查点');
           }
         }
-        if (player.feedback) {
+        if (privateAnswers && player.feedback) {
+          ui.feedback.textContent = player.feedback.choice === null ? '作答超时' : '已提交 · 错题在结算中查看';
+          if (numeric) ui.numberInput.value = '';
+        } else if (player.feedback) {
           ui.feedback.replaceChildren(...(player.feedback.correct ? ['答对！'] : [
             (player.feedback.choice === null ? '上次作答超时' : game === 'match' ? '配对不符，原卡保留' : '上次作答错误') +
               ' · 正确答案：' + (numeric ? q.answer : q.options[q.answer]),
@@ -1303,8 +1310,8 @@ function battle(screen) {
         } else if (!ui.feedback.querySelector('.explanation')) ui.feedback.replaceChildren();
         if (numeric && computer && player.feedback?.choice != null) ui.numberInput.value = player.feedback.choice;
         for (const [j,option] of ui.options.entries()) {
-          option.classList.toggle('correct',!numeric && !!player.feedback && j === q?.answer);
-          option.classList.toggle('incorrect',!numeric && !!player.feedback && j === player.feedback.choice && !player.feedback.correct);
+          option.classList.toggle('correct',!privateAnswers && !numeric && !!player.feedback && j === q?.answer);
+          option.classList.toggle('incorrect',!privateAnswers && !numeric && !!player.feedback && j === player.feedback.choice && !player.feedback.correct);
           if (game === 'mole' || game === 'shoot') option.classList.toggle('target-selected',j === player.feedback?.choice);
         }
       }
@@ -1333,13 +1340,14 @@ function battle(screen) {
     }
     notice.textContent = event.shield ? '护盾挡住致命一击！' : event.type === 'super' ? '必杀技！ −' + event.damage :
       event.damage ? '伤害 −' + event.damage : event.heal ? '对手回复 +' + event.heal : '';
-    if (notice.textContent) notice.animate([{opacity:1},{opacity:0}],{duration:640,fill:'forwards'});
+    if (notice.textContent && !reduced) notice.animate([{opacity:1},{opacity:0}],{duration:640,fill:'forwards'});
     if (engine.status === 'ko' && !koTimer) {
       render(engine.now);
       stopMusic();
       play('victory');
       overlay.hidden = false;
-      overlay.replaceChildren(el('strong',{class:'countdown ko'},mini ? '结束！' : 'K.O.'));
+      overlay.replaceChildren(el('strong',{class:'countdown ko'},mini ? '结束！' :
+        engine.players.some(player => player.hp === 0) ? 'K.O.' : engine.winner == null ? '平局' : '按剩余生命判定'));
       koTimer = setTimeout(() => {
         if (!active) return;
         const summary = engine.summary(), stars = earnedStars(summary,maxHp);
@@ -1384,8 +1392,9 @@ function battle(screen) {
     }
     if (/^\d$/.test(key) || ['Enter','Backspace','Delete'].includes(event.key)) {
       const pad = event.target.closest?.('.numeric-pad');
-      if (event.key === 'Enter' && !pad && /^(BUTTON|SELECT)$/.test(event.target.tagName)) return;
-      const side = turns ? engine.turn : !match.bot && event.code?.startsWith('Numpad') ? 1 : Number(pad?.dataset.side || 0);
+      if (event.key === 'Enter' && /^(BUTTON|SELECT)$/.test(event.target.tagName)) return;
+      const side = turns ? engine.turn : pad ? Number(pad.dataset.side) :
+        !match.bot && event.code?.startsWith('Numpad') ? 1 : 0;
       if (enterNumber(side,event.key)) event.preventDefault();
       return;
     }

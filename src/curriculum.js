@@ -25,14 +25,22 @@ export const curriculumKey = (grade,subject) => grade + '.' + subject;
 export const validCurriculum = (grade,subject) => gradeSubjects[grade]?.includes(subject) === true;
 
 const packs = new Map();
+const attempts = new Map();
 export function loadGrade(grade) {
   if (!Object.hasOwn(gradeSubjects,grade)) throw new Error('请选择有效的年级');
   grade = Number(grade);
   if (!packs.has(grade)) {
-    packs.set(grade,import(`./grades/grade-${grade}.js`).then(module => module.default).catch(error => {
+    const attempt = attempts.get(grade) ?? 0;
+    const path = `./grades/grade-${grade}.js` + (attempt ? '?retry=' + attempt : '');
+    let timer;
+    const timeout = new Promise((_,reject) => {
+      timer = setTimeout(() => reject(new Error('题库加载超时')),8000);
+    });
+    packs.set(grade,Promise.race([import(path),timeout]).then(module => module.default).catch(error => {
       packs.delete(grade);
+      attempts.set(grade,attempt + 1);
       throw error;
-    }));
+    }).finally(() => clearTimeout(timer)));
   }
   return packs.get(grade);
 }
