@@ -1,5 +1,6 @@
 import {defaultConfig, pictogram} from './data.js';
 import {mixedGroups, numericQuestion, questionGroup, questionKey as key, subjectQuestion} from './practice.js';
+import {englishPictureQuestion} from './word-picture.js';
 
 const choose = (items, rng) => items[Math.floor(rng() * items.length)];
 function shuffle(items, rng) {
@@ -26,6 +27,7 @@ class Deck {
     this.config = config;
     this.rng = rng;
     this.pictures = this.vocabulary.filter(pictogram);
+    this.curriculumVocabulary = this.words.flatMap(item => item.vocabulary ?? []);
   }
   refill() {
     if (this.config.arena !== 'grade2') return shuffle(this.words, this.rng);
@@ -60,7 +62,8 @@ class Deck {
     }
     this.last = key(word);
     if (word.kind === 'math') return {word,retry:!!due,...numericQuestion(word,this.config.mathFormat,this.rng)};
-    if (word.kind === 'subject') return {word,retry:!!due,...subjectQuestion(word,this.rng)};
+    if (word.kind === 'subject') return {word,retry:!!due,
+      ...(englishPictureQuestion(word,this.curriculumVocabulary,this.rng) ?? subjectQuestion(word,this.rng))};
     let mode = this.config.mode;
     if (this.config.arena === 'grade2') mode = 'mixed';
     if (mode === 'mixed') mode = this.rng() < .5 ? 'en2zh' : 'zh2en';
