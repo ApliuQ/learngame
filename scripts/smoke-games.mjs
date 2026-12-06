@@ -12,6 +12,8 @@ import {idiomRoutes} from '../src/learning/idiom-chain-routes.js';
 import {canFinish,nextHint} from '../src/learning/idiom-chain-rules.js';
 import {poetryLevels} from '../src/learning/poetry-flight-verses.js';
 import {suggestedVerse} from '../src/learning/poetry-flight-rules.js';
+import {characters,strokeLevels} from '../src/learning/stroke-order-levels.js';
+import {strokeChoices} from '../src/learning/stroke-order-rules.js';
 
 const origin = process.env.SITE_URL ?? 'http://localhost:5173';
 const chrome = process.env.CHROME_URL ?? 'http://localhost:9335';
@@ -38,6 +40,7 @@ const foodWebOnly = only === 'food-web';
 const idiomOnly = only === 'idiom-chain';
 const poetryOnly = only === 'poetry-flight';
 const listeningOnly = only === 'listening';
+const strokeOnly = only === 'stroke-order';
 const learningControlsOnly = only === 'learning-controls';
 const arenaEdgesOnly = only === 'arena-edges';
 const arenaRecoveryOnly = only === 'arena-recovery';
@@ -46,10 +49,10 @@ const arenaBotsOnly = only === 'arena-bots';
 const arenaTurnsOnly = only === 'arena-turns';
 const sceneLabelsOnly = only === 'scene-labels';
 const modes = classroomOnly || learningOnly || pizzaOnly || atlasOnly || robotOnly || circuitOnly || marketOnly || nonogramOnly ||
-  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || poetryOnly || listeningOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
+  clockOnly || geographyOnly || timelineOnly || leverOnly || spellingOnly || elementsOnly || typingOnly || tangramOnly || rhythmOnly || foodWebOnly || idiomOnly || poetryOnly || listeningOnly || strokeOnly || learningControlsOnly || arenaEdgesOnly || arenaRecoveryOnly || homeNavOnly || arenaBotsOnly || arenaTurnsOnly || sceneLabelsOnly ?
     [] : only ? only.split(',') : Object.keys(games);
 const viewports = {
-  phone:[learningControlsOnly || poetryOnly || listeningOnly ? 320 : 390,learningControlsOnly || poetryOnly || listeningOnly ? 640 : 844,true],tablet:[1024,768,true],desktop:[1440,900,false],
+  phone:[learningControlsOnly || poetryOnly || listeningOnly || strokeOnly ? 320 : 390,learningControlsOnly || poetryOnly || listeningOnly || strokeOnly ? 640 : 844,true],tablet:[1024,768,true],desktop:[1440,900,false],
 };
 const learningMethod = (name,override) => override ?? (name === 'desktop' ? 'keyboard' : 'touch');
 const profile = JSON.stringify({mathFormat:'choice',muted:true,bgm:false,vibration:false,config:{
@@ -1698,6 +1701,122 @@ async function checkListening(name,cdp,override) {
   console.log(name + ' · listening：三档九站通关、音频播放、误接重试、暂停、重开和存档正常（' + method + '）');
 }
 
+async function checkStrokeOrder(name,cdp,method) {
+  const {send,evaluate,wait} = cdp;
+  const {use} = practiceControls(cdp);
+  const mode = method === 'keyboard' ? 'order' : 'trace';
+  const control = method === 'touch' ? 'touch' : 'keyboard';
+  if (method === 'mouse') await send('Emulation.setTouchEmulationEnabled',{enabled:false});
+  const set = (kind,id) => evaluate((kind,id) => {
+    const select = document.querySelector('.stroke-' + kind + ' select');
+    select.value = id;
+    select.dispatchEvent(new Event('change'));
+  },kind,id);
+  const choice = i => '[data-stroke-choice="' + i + '"]';
+  const status = () => document.querySelector('.stroke-feedback')?.textContent;
+  const title = () => document.querySelector('[data-stroke-title]')?.textContent;
+  const activate = async (selector,method = control) => {
+    await evaluate(selector => document.querySelector(selector).scrollIntoView({block:'center'}),selector);
+    await delay(100);
+    await use(selector,method);
+    await delay(90);
+  };
+  async function trace(points) {
+    await evaluate(() => document.querySelector('[data-stroke-board]').scrollIntoView({block:'center'}));
+    await delay(100);
+    const path = await evaluate(points => {
+      const board = document.querySelector('[data-stroke-board]');
+      const {x,y,width,height} = board.querySelector('svg').getBoundingClientRect();
+      return points.map(([a,b]) => {
+        const point = {x:x + width * a / 100,y:y + height * b / 100};
+        if (!board.contains(document.elementFromPoint(point.x,point.y))) throw new Error(JSON.stringify(point));
+        return point;
+      });
+    },points);
+    if (method === 'touch') {
+      await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[path[0]]});
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i-1], b = path[i];
+        const slices = Math.ceil(Math.hypot(b.x - a.x,b.y - a.y) / 15) || 1;
+        for (let j = 1; j <= slices; j++) {
+          const at = j / slices;
+          const point = {x:a.x + (b.x - a.x) * at,y:a.y + (b.y - a.y) * at};
+          await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point]});
+        }
+      }
+      await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    } else {
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...path[0]});
+      for (const point of path.slice(1)) {
+        await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,...point});
+        await delay(30);
+      }
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...path.at(-1)});
+    }
+    await delay(100);
+  }
+  await send('Page.navigate',{url:origin + '/?stroke-regression#learning?play=stroke-order'});
+  await wait(() => document.querySelector('.stroke-board'));
+  await set('mode',mode);
+  const first = characters.十.strokes[0][1];
+  for (let i = 0; i < 3; i++) {
+    if (mode === 'trace') {
+      await trace(i === 0 ? [...first].reverse() : first.slice(0,1));
+      assert.match(await evaluate(status),i ? /没写完/ : /方向反了/);
+    } else {
+      await activate(choice(1));
+      assert.match(await evaluate(status),/还没轮到/);
+    }
+  }
+  assert.match(await evaluate(status),/连续三次/);
+  await activate('[data-stroke-retry]');
+  if (mode === 'trace') await trace(first);
+  else await activate(choice(0));
+  assert.match(await evaluate(status),/写对了：横/);
+  await activate('[data-session-pause]');
+  await wait(() => document.querySelector('[data-session-resume]'));
+  await activate('[data-session-resume]');
+  assert.match(await evaluate(status),/写对了：横/);
+  await activate('[data-session-restart]');
+  await activate('[data-session-confirm]');
+  assert.match(await evaluate(title),/十 · shí · 1 \/ 3/);
+  for (const [id,{characters:letters}] of Object.entries(strokeLevels)) {
+    await set('difficulty',id);
+    for (const value of letters) {
+      assert.ok((await evaluate(title)).startsWith(value + ' · '));
+      const strokes = characters[value].strokes;
+      for (const [i,[,points]] of strokes.entries()) {
+        if (mode === 'trace') {
+          if (id === 'hard' && value === '回' && i === 1) {
+            await trace([points[0],points.at(-1)]);
+            assert.match(await evaluate(status),/笔形没有对上/);
+            await activate('[data-stroke-hint]');
+            assert.equal(await evaluate(() => document.querySelectorAll('.stroke-current').length),1);
+            await capturePracticePage(cdp,'stroke-order',name + '-in-play');
+          }
+          await trace(points);
+        } else {
+          const options = strokeChoices(strokes,i);
+          await activate(choice(options.findIndex(x => x.index === i)));
+        }
+        assert.match(await evaluate(status),/写对了|已写好/,value + ' · ' + (i + 1) + ' 笔');
+      }
+      await activate('[data-stroke-next]');
+    }
+    assert.match(await evaluate(title),mode === 'trace' ? /描红册已完成/ : /笔顺册已完成/);
+    assert.ok(await evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  }
+  await evaluate(() => {window.beforeStrokeReload = true;});
+  await send('Page.reload',{ignoreCache:true});
+  await wait(() => !window.beforeStrokeReload && document.querySelector('.stroke-board'));
+  await set('mode',mode);
+  await set('difficulty','hard');
+  assert.match(await evaluate(() => document.querySelector('.stroke-panel .game-best').textContent),
+    mode === 'trace' ? /共 2 次/ : /共 0 次/);
+  await checkPracticeReturn(cdp,use,control,'stroke-order');
+  console.log(name + ' · stroke-order：三档九字、失败重写、暂停、重开和成绩存档正常（' + method + '）');
+}
+
 async function checkArenaEdges(cdp,browser,browserContextId,targetId) {
   const {send,evaluate,wait} = cdp;
   const {use} = practiceControls(cdp);
@@ -2345,6 +2464,11 @@ async function check(name,[width,height,mobile],browser) {
       await checkListening(name,cdp);
       if (listeningOnly && name !== 'desktop') await checkListening(name,cdp,'keyboard');
     }
+    if (!only || strokeOnly) {
+      mode = 'stroke-order';
+      await checkStrokeOrder(name,cdp,name === 'desktop' ? 'mouse' : 'touch');
+      await checkStrokeOrder(name,cdp,'keyboard');
+    }
     if (learningControlsOnly) {
       for (const method of ['touch','keyboard']) {
         mode = 'tangram/' + method;
@@ -2399,6 +2523,7 @@ try {
   if (!only || idiomOnly) console.log('Chrome：成语驿路覆盖 ' + selected.length + ' 种尺寸');
   if (!only || poetryOnly) console.log('Chrome：飞花茶席覆盖 ' + selected.length + ' 种尺寸');
   if (!only || listeningOnly) console.log('Chrome：辨音信号站覆盖 ' + selected.length + ' 种尺寸');
+  if (!only || strokeOnly) console.log('Chrome：墨迹学堂覆盖 ' + selected.length + ' 种尺寸');
   if (learningControlsOnly) console.log('Chrome：四款学习游戏在 ' + selected.length + ' 种尺寸均完成触控、键盘及逐档通关');
 } finally {
   browser.close();

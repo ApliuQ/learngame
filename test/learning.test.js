@@ -31,6 +31,31 @@ import {poetryLevels} from '../src/learning/poetry-flight-verses.js';
 import {availableVerses,submitVerse,suggestedVerse} from '../src/learning/poetry-flight-rules.js';
 import {listeningLevels,listeningSignal,stationSignals} from '../src/learning/listening-levels.js';
 import {listeningCues} from '../src/learning/listening-cues.js';
+import {characters,strokeLevels} from '../src/learning/stroke-order-levels.js';
+import {strokeChoices,strokeIssue} from '../src/learning/stroke-order-rules.js';
+
+test('描红核对每一笔的先后、方向和折笔，不把短划或反写算成成功',() => {
+  const codes = {横:1,竖:2,撇:3,捺:4,竖钩:2,竖折:5,横撇:5,横折:5};
+  const standards = {十:'12',人:'34',土:'121',山:'252',水:'2534',木:'1234',中:'2512',田:'25121',回:'252511'};
+  for (const {characters:letters,tolerance} of Object.values(strokeLevels)) {
+    assert.equal(letters.length,3);
+    for (const value of letters) {
+      const {strokes} = characters[value];
+      assert.equal(strokes.map(([name]) => codes[name]).join(''),standards[value],value);
+      for (const [i,[,points]] of strokes.entries()) {
+        assert.equal(strokeIssue(points,points,tolerance),null);
+        assert.equal(strokeIssue(points.map(([x,y]) => [x + 4,y - 3]),points,tolerance),null);
+        assert.equal(strokeIssue([...points].reverse(),points,tolerance),'reverse');
+        assert.equal(strokeIssue(points.slice(0,1),points,tolerance),'short');
+        assert.deepEqual(strokeChoices(strokes,i).map(choice => choice.index).sort((a,b) => a-b),
+          strokes.slice(i).map((_,offset) => i + offset));
+      }
+    }
+  }
+  const corner = characters.回.strokes[1][1];
+  assert.equal(strokeIssue([corner[0],corner[2]],corner,11),'shape');
+  assert.equal(strokeIssue([[9,28],corner[1],corner[2]],corner,11),'start');
+});
 
 test('辨音信号的三种指令保留正确词与先后，所有播放素材都有两种语速',() => {
   assert.deepEqual(listeningSignal(['ship','sheep'],'word',1),['sheep']);
