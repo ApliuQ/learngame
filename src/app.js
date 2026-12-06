@@ -250,7 +250,7 @@ function home(screen) {
     const best = getBestScores(saveKey());
     const book = getWrongBook(saveKey());
     const bookTitle = customWords() ? '错词本' : '错题本';
-    const date = dayKey(), dailyGames = ['blitz','fish','jump','match','board','stack','shoot','balloon','snake','runner','defense'];
+    const date = dayKey(), dailyGames = ['blitz','fish','jump','match','board','stack','shoot','balloon','snake','runner','defense','dig'];
     const day = Math.floor(Date.UTC(...date.split('-').map((part,i) => Number(part) - Number(i === 1))) / 86400000);
     const dailyGame = dailyGames[(day % dailyGames.length + dailyGames.length) % dailyGames.length];
     return el('section',{class:'game-menu'},
@@ -261,7 +261,7 @@ function home(screen) {
         button('挑战电脑',() => start('bot')),
         button('单人闯关',() => {campaignPage = -1; go('levels');})),
       el('div',{class:'arena-picker game-picker',role:'group','aria-label':'选择玩法'},Object.entries(games).map(([id,info]) =>
-        choose([el('span',{class:'arena-icon','aria-hidden':true},info.icon),el('strong',null,info.name),
+        choose([el('span',{class:id === 'dig' ? 'arena-icon dig-gem' : 'arena-icon','aria-hidden':true},info.icon),el('strong',null,info.name),
           el('small',null,info.rule),el('small',{class:'game-best'},'最佳成绩：' + (best[id] ?? '—') +
             (best[id] !== undefined && id === 'arena' ? ' 题答对' : ''))],
         game === id,() => {game = id; go('home',customWords() ? 'custom' : '');}))),
@@ -596,6 +596,7 @@ function createMatch(list, kind, bot, hero2, name2, level, bank, daily, legacyIt
     names:[settings.name1 || '玩家一',name2 || '玩家二'],
     config:{...settings.config,arena,curriculum:!!bank,mathFormat:numberFormat() ? settings.mathFormat : 'choice',
       turnBased:game === 'arena' && kind === 'human' && settings.turnBased,
+      ...(['arena','dig'].includes(game) ? {retryWrong:false} : {}),
       ...(kind === 'campaign' ? {speakInBattle:false} : {}),
       ...(daily ? {timePerQuestion:8,questionLimit:20,roundSeconds:0} : {}),
       ...(kind === 'warmup' ? warmupRules : {})}};
@@ -876,7 +877,8 @@ function gameBoard(match,engine) {
     if (mode === 'jump' || mode === 'race') field.append(marker);
     return {state,detail,field,cells,marker,stackGuide,stackChoices,manual,fork,forkButtons,resourceButtons,resourceGuide,
       panel:el('div',{class:'game-lane'},
-      el('strong',null,match.names[i]),detail,mode === 'tug' || engine.duration ? null : field,stackGuide,
+      el('strong',null,match.names[i]),detail,mode === 'dig' && manual ? el('small',{class:'dig-keys'},i ? '作答：J K L ;' : '作答：A S D F') : null,
+      mode === 'tug' || (engine.duration && mode !== 'dig') ? null : field,stackGuide,
       stackChoices.length ? el('div',{class:'stack-choices'},stackChoices) : null,fork,resourceGuide,
       resourceButtons.length ? el('div',{class:'resource-actions'},resourceButtons) : null)};
   });
@@ -1017,11 +1019,12 @@ function gameBoard(match,engine) {
         if (mode === 'race') marker.classList.toggle('race-boost',engine.players[i].combo >= 2);
       }
       if (mode === 'dig') for (const [index,cell] of cells.entries()) {
-        const dug = opened.includes(index), gem = dug && engine.gems.has(index);
-        const clue = !gem && (dug || engine.surveyed.includes(index)) ? engine.digClue(index) : null;
+        const dug = opened.includes(index), gem = dug && state.gems.has(index);
+        const clue = !gem && (dug || state.surveyed.includes(index)) ? engine.digClue(i,index) : null;
         const selected = index === engine.digTarget(i);
-        const label = gem ? '💎' : clue ?? '？';
-        if (cell.textContent !== String(label)) cell.textContent = label;
+        const label = gem ? '' : String(clue ?? '？');
+        if (gem && !cell.firstElementChild) cell.replaceChildren(el('span',{class:'dig-gem','aria-hidden':true}));
+        else if (!gem && cell.textContent !== label) cell.textContent = label;
         cell.classList.toggle('dug',dug);
         cell.classList.toggle('dig-clue',clue != null);
         cell.classList.toggle('dig-target',selected);
@@ -1082,7 +1085,8 @@ function battle(screen) {
   putArenaSession('match',replayInfo(match));
   const mini = match.game !== 'arena';
   const engine = mini ? new SideGame(match.items,match.config,match.bot,match.game) : new Battle(match.items,match.config,match.bot);
-  const timedDuel = !!engine.duration && match.kind === 'human';
+  const timedDuel = !!engine.duration && match.kind === 'human' && match.game !== 'dig';
+  if (match.game === 'dig') screen.classList.add('dig-duel');
   const turns = engine.turn !== null;
   if (timedDuel) screen.classList.add('timed-duel');
   const sceneChoices = ['shoot','mole','balloon','fish','maze'].includes(match.game);

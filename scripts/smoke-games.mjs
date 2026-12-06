@@ -2261,6 +2261,12 @@ async function check(name,[width,height,mobile],browser) {
       await wait(() => document.querySelector('.side-1 .explanation')?.textContent);
       await wait(buttonFor,0,true);
       if (mode === 'dig') {
+        assert.ok(await evaluate(() => [...document.querySelectorAll('.game-dig .game-field button')].every(cell => {
+          const {width,height} = cell.getBoundingClientRect();
+          return width >= 44 && height >= 44;
+        })));
+        await evaluate(() => scrollTo(0,0));
+        assert.ok(await evaluate(() => [...document.querySelectorAll('.dig-keys')].every(node => node.getBoundingClientRect().bottom < innerHeight)));
         await use('.game-lane:first-child button.dig-clue:not(.dig-target)',controlMethod);
         await wait(() => document.querySelector('.game-lane:first-child .dig-clue.dig-target[aria-pressed=true]'));
       }
