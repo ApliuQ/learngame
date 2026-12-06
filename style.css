@@ -575,6 +575,27 @@ dialog::backdrop { background:#070923b8; }
 .listening-compare p,.listening-options + p { margin:.55rem 0 0; }
 @keyframes listening-receive { from { opacity:.55; transform:translateY(.2rem); } }
 @media (prefers-reduced-motion:reduce) { .listening-feedback { animation:none; } }
+.stroke-panel { max-width:46rem; margin-inline:auto; }
+.stroke-selectors { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; margin-block:.6rem; }
+.stroke-selectors select { width:100%; }
+.stroke-board { width:min(100%,18rem); aspect-ratio:1; margin:.65rem auto; border:1px solid #ac5958; border-radius:.3rem;
+  background:linear-gradient(90deg,transparent 49.7%,#dbb2ac 49.7% 50.3%,transparent 50.3%),
+  linear-gradient(0deg,transparent 49.7%,#dbb2ac 49.7% 50.3%,transparent 50.3%),#fff2dc; }
+.stroke-board svg { display:block; width:100%; height:100%; }
+.stroke-board polyline,.stroke-choices polyline { fill:none; stroke-linecap:round; stroke-linejoin:round; stroke-width:4.5; }
+.stroke-drawable { touch-action:none; cursor:crosshair; user-select:none; }
+.stroke-drawable svg { pointer-events:none; }
+.stroke-guide { stroke:#dcb6ae; }
+.stroke-current { stroke:#b65754; }
+.stroke-start { fill:#812d35; stroke:#fff2dc; stroke-width:1; }
+.stroke-ink,.stroke-done { stroke:#762e39; }
+.stroke-feedback { min-height:2.65em; }
+.stroke-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.48rem; }
+.stroke-choices button { display:grid; justify-items:center; padding:.35rem; }
+.stroke-choices svg { width:min(100%,4rem); border-radius:.3rem; background:#fff2dc; }
+.stroke-summary { display:grid; gap:.5rem; padding:0; list-style:none; }
+.stroke-summary strong { margin-inline-end:.75rem; color:var(--gold); font-size:1.3rem; }
+@media (max-width:520px) { .stroke-selectors { grid-template-columns:minmax(0,1fr); gap:.35rem; } }
 @media (max-width:420px) {
   .food-cards, .idiom-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .food-card button, .idiom-cards button { padding-inline:.4rem; overflow-wrap:anywhere; }

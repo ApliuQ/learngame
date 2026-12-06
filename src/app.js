@@ -34,6 +34,7 @@ const learningGames = {
   'idiom-chain':{name:'成语驿路',rule:'用成语首尾接龙，经过指定词义的驿站',style:'idiom-panel',load:() => import('./learning/idiom-chain.js')},
   'poetry-flight':{name:'飞花茶席',rule:'写下合乎令字与字位的古诗词',style:'poetry-panel',load:() => import('./learning/poetry-flight.js')},
   listening:{name:'辨音信号站',rule:'听辨近音词，接通正确的英语频道',style:'listening-panel',load:() => import('./learning/listening.js')},
+  'stroke-order':{name:'墨迹学堂',rule:'在田字格描红，练习落笔方向和笔顺',style:'stroke-panel',load:() => import('./learning/stroke-order.js')},
 };
 const listFor = id => allLists().find(l => l.id === id);
 const listsFilter = ['全部','小学','初中','我的'];
